@@ -148,3 +148,19 @@ restore on another machine with `atlas policy --import backup.json`.
   `ATLAS_ALLOW_REMOTE=1` is set.
 - Atlas has **no multi-user permissions**. Treat every authenticated proxy
   user as an administrator of that instance.
+
+## Overnight local runs
+
+`scripts/ollama-overnight.sh` starts Ollama (via Homebrew or directly), waits
+for the API, and pre-pulls the models Atlas will need. It is safe to run
+repeatedly:
+
+```bash
+mkdir -p data
+scripts/ollama-overnight.sh qwen2.5:3b nomic-embed-text
+uv run python server.py --port 7777
+```
+
+For a true overnight harness, run the script once, then start Atlas under
+systemd/launchd as described above. Atlas Ollama clients keep their own
+connection pools, so models stay warm between requests.
