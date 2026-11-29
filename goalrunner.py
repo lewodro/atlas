@@ -19,6 +19,7 @@ import json
 import re
 import time
 
+import capacity
 import config
 import examples
 import feedback
@@ -59,9 +60,9 @@ quotes a specific string. If not done, put 1-2 concrete next steps in "next":
 Never claim an action succeeded unless an observation shows it."""
 
 
-def _catalog() -> str:
+def _catalog(tools: set[str] | None = None) -> str:
     lines = []
-    for name in sorted(_ALLOWED):
+    for name in sorted(tools or _ALLOWED):
         spec = registry.get(name)
         if not spec or not registry.is_available(spec):
             continue
@@ -424,8 +425,9 @@ def run(goal: str, tier: str = "local", *, model: str | None = None,
             hints.append(similar)
         context = ("\n\n" + "\n".join(hints)) if hints else ""
 
+        visible = set(capacity.profile(model, tier)["tools"])
         seed = _ask([
-            {"role": "system", "content": PLAN_SYSTEM + "\n\nTools:\n" + _catalog() + context},
+            {"role": "system", "content": PLAN_SYSTEM + "\n\nTools:\n" + _catalog(visible) + context},
             {"role": "user", "content": f"Goal: {goal}"},
         ], tier, model=model)
         done_when = str(seed.get("done_when") or "the goal's requested result is observed")[:200]
