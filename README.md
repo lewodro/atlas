@@ -63,6 +63,14 @@ atlas> You prefer short answers. You're learning Python on an M4.
 - **Local-to-frontier bridge**: a local model turns a loose request into a
   compact brief, then an explicitly configured frontier API answers it. Both
   stages are labelled and the outbound call is recorded in the egress ledger.
+- **Capacity-aware prompting**: a layered prompt compiler keeps the goal, done
+  condition and tool rules visible even on 2B models, while larger/frontier
+  models get more skills and tools. See `prompt.py` and `capacity.py`.
+- **Explainable loop rules**: budgets, retries, dedupe and goal completion are
+  harness rules with `atlas`-visible limits, not instructions a model can skip.
+- **Frontier egress policy**: `atlas privacy "..."` tells you what would be
+  sent; secrets are redacted and local-only content is blocked before any
+  frontier call.
 - **Portable by design**: no machine-specific paths, no cloud account, no API
   key for local models. Works on macOS, Linux and Windows.
 
