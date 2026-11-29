@@ -22,6 +22,7 @@ import time
 import config
 import examples
 import feedback
+import harnessrules
 import llm
 import skillforge
 import registry
@@ -236,12 +237,9 @@ def adaptive_budget(goal: str, sig: str | None = None,
     ))
     history = toolpolicy.stats(sig, 4)
     learned = sum(row["n"] for row in history) / 4.0 if history else 0
-    model = str(config.MODEL or "").lower()
-    small = any(hint in model for hint in ("2b", "3b", "local"))
+    limits = harnessrules.for_model(config.MODEL, tier)
     budget = 3 + min(2, parts) + min(1, actions // 3) + int(learned >= 2)
-    if small:
-        budget = min(budget, 6)
-    return max(3, min(budget, 8))
+    return max(3, min(budget, limits.max_steps))
 
 
 def goal_satisfied(goal: str, tools: list[dict]) -> tuple[bool, str]:
@@ -310,14 +308,16 @@ def _execute(step: dict, sig: str) -> dict:
             "text": text[:4000], "duration_ms": result.get("duration_ms", 0)}
 
 
-def _observations(steps: list[dict], limit: int = 5) -> str:
+def _observations(steps: list[dict], limit: int = 5,
+                  chars: int | None = None) -> str:
+    chars = chars or harnessrules.for_model().observation_chars
     lines = []
     for index, step in enumerate(steps[-limit:], 1):
         lines.append(
             f"{index}. {step['tool']} {json.dumps(step['args'], ensure_ascii=False)[:180]}\n"
             f"   ok={step['ok']} verified={step.get('verified', True)} "
             f"note={step.get('verify_note', '')} "
-            f"output={str(step.get('text', ''))[:320]}"
+            f"output={str(step.get('text', ''))[:min(320, chars // 5)]}"
         )
     return "\n".join(lines)
 
@@ -363,6 +363,7 @@ def run(goal: str, tier: str = "local", *, model: str | None = None,
     goal = str(goal or "").strip()
     sig = toolpolicy.signature(goal)
     emit = on_event or (lambda payload: None)
+    loop_limits = harnessrules.for_model(model or config.MODEL, tier)
     budget = max_steps or adaptive_budget(goal, sig, tier)
     tools: list[dict] = []
     seen: set[str] = set()
@@ -404,6 +405,7 @@ def run(goal: str, tier: str = "local", *, model: str | None = None,
                 } for item in tools],
                 "tools_used": sorted({item["tool"] for item in tools}),
                 "step_count": len(tools),
+                "limits": vars(loop_limits),
                 "duration_s": round(time.time() - started, 1),
             }
         except Exception as exc:
@@ -437,7 +439,8 @@ def run(goal: str, tier: str = "local", *, model: str | None = None,
                 emit({"text": goal, "status": "running", "step": "rule-based plan"})
 
         for _round in range(budget + 2):
-            if len(tools) >= budget or time.time() - started > 240:
+            if (len(tools) >= budget
+                    or time.time() - started > loop_limits.time_budget):
                 reason = "step budget reached"
                 break
 
@@ -460,7 +463,8 @@ def run(goal: str, tier: str = "local", *, model: str | None = None,
                 if len(tools) >= budget:
                     break
                 key = step["tool"] + ":" + json.dumps(step["args"], sort_keys=True)
-                if seen_count([item["key"] for item in tools], key) >= 2:
+                if (seen_count([item["key"] for item in tools], key)
+                        >= loop_limits.duplicate_limit):
                     continue
                 result = _execute(step, sig)
                 result["key"] = key
@@ -544,6 +548,7 @@ def run(goal: str, tier: str = "local", *, model: str | None = None,
             } for item in tools],
             "tools_used": sorted({step["tool"] for step in tools}),
             "step_count": len(tools),
+            "limits": vars(loop_limits),
             "duration_s": round(time.time() - started, 1),
         }
     except Exception as exc:  # never crash the caller's turn
@@ -558,6 +563,7 @@ def run(goal: str, tier: str = "local", *, model: str | None = None,
             } for item in tools],
             "tools_used": sorted({step["tool"] for step in tools}),
             "step_count": len(tools),
+            "limits": vars(loop_limits),
             "duration_s": round(time.time() - started, 1),
         }
 
