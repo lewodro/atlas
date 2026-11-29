@@ -164,3 +164,21 @@ uv run python server.py --port 7777
 For a true overnight harness, run the script once, then start Atlas under
 systemd/launchd as described above. Atlas Ollama clients keep their own
 connection pools, so models stay warm between requests.
+
+## Prompt and loop tuning
+
+`prompt.py` compiles the system prompt in priority layers: goal and done
+condition first, then tool rules, skills, memory and activity. Lower layers are
+dropped before the goal on small models. `capacity.py` decides how many skills
+and tools each model sees — a 2B runtime gets a small safe catalog, a 70B or
+frontier model gets the full harness including forged skills.
+
+`harnessrules.py` owns the loop contract: `ATLAS_LOOP_STEPS`,
+`ATLAS_LOOP_RETRIES`, `ATLAS_OBS_CHARS`, `ATLAS_MIN_VERIFIED` and
+`ATLAS_DUP_LIMIT`. Completion is a rule check on observations, not a model
+claim.
+
+Before any hosted call, `frontierpolicy.py` classifies the text. Secrets are
+redacted, local-only content is blocked, and strict topics require
+`ATLAS_FRONTIER_CONSENT=1`. Run `atlas privacy "..."` to see the decision and
+the exact text that would be sent.
