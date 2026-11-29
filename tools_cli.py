@@ -154,6 +154,9 @@ def main() -> int:
     bridge.add_argument("text", nargs="+")
     bridge.add_argument("--no-refine", action="store_true")
 
+    privacy = sub.add_parser("privacy", help="check what may be sent to a frontier API")
+    privacy.add_argument("text", nargs="+")
+
     sub.add_parser("workspace", help="show workspace and Git context")
 
     company = sub.add_parser("company", help="real, dated company research")
@@ -369,6 +372,20 @@ def main() -> int:
             result = fleet.orchestrate(" ".join(args.text), args.ids)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
+
+        if args.group == "privacy":
+            import frontierpolicy
+            text = " ".join(args.text)
+            verdict = frontierpolicy.check(text)
+            safe, prepared = frontierpolicy.prepare(text)
+            print(json.dumps({
+                "text": text, "decision": verdict["decision"],
+                "reason": verdict["reason"], "flags": verdict["flags"],
+                "would_send": safe if verdict["decision"] == "allow" else (
+                    frontierpolicy.redact(text) if safe else None
+                ),
+            }, indent=2, ensure_ascii=False))
+            return 0 if verdict["decision"] != "block" else 1
 
         if args.group == "codebridge":
             import codebridge
