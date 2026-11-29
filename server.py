@@ -41,6 +41,7 @@ import artifacts
 import bridge
 import codebridge
 import fleet
+import frontierpolicy
 import freshness
 import fstools
 import egress
@@ -796,6 +797,16 @@ class Handler(BaseHTTPRequestHandler):
                     ))
                 except Exception as exc:
                     return self._json({"error": str(exc)}, 400)
+
+            if path == "/api/privacy/check":
+                text = body.get("text", "")
+                verdict = frontierpolicy.check(text)
+                safe, prepared = frontierpolicy.prepare(text)
+                return self._json({
+                    **verdict,
+                    "would_send": (safe if verdict["decision"] == "allow" else
+                                   frontierpolicy.redact(text) if safe else None),
+                })
 
             if path == "/api/codebridge":
                 return self._json(codebridge.run(
