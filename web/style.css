@@ -969,3 +969,72 @@ dialog#configure { width: min(760px, 94vw); }
 .change-bar button:hover { color: var(--accent, #4dd); }
 .runtime-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .runtime-row small { opacity: .7; }
+
+/* Amber: warm, low-glare terminal. */
+:root[data-theme="amber"] {
+  --bg: #0b0803;
+  --sidebar-bg: #100b04;
+  --surface: #161006;
+  --surface-2: #1c1408;
+  --surface-hover: #241a0b;
+  --surface-active: #2c200e;
+  --menu-bg: #130e05;
+  --input-bg: #0b0703;
+  --code-bg: #0a0703;
+  --border: #30240f;
+  --border-soft: #241a0a;
+  --scrollbar: #382a12;
+  --text: #f8ecd4;
+  --text-muted: #b8a480;
+  --text-faint: #7d6d51;
+  --accent: #ffb454;
+  --accent-contrast: #2a1600;
+  --success: #ffb454;
+  --warning: #e08a4a;
+}
+
+/* Ice: cold slate with a pale cyan accent. */
+:root[data-theme="ice"] {
+  --bg: #050b10;
+  --sidebar-bg: #08121a;
+  --surface: #0d1a24;
+  --surface-2: #11212e;
+  --surface-hover: #172a39;
+  --surface-active: #1d3345;
+  --menu-bg: #0a1620;
+  --input-bg: #040c13;
+  --code-bg: #040c13;
+  --border: #1b3445;
+  --border-soft: #142633;
+  --scrollbar: #244358;
+  --text: #eaf6ff;
+  --text-muted: #9ab9cc;
+  --text-faint: #65879b;
+  --accent: #8fe3ff;
+  --accent-contrast: #02131c;
+  --success: #8fe3ff;
+  --warning: #d2c17e;
+}
+
+/* Rose: dark plum with a restrained pink accent. */
+:root[data-theme="rose"] {
+  --bg: #0b060a;
+  --sidebar-bg: #110811;
+  --surface: #180d17;
+  --surface-2: #1f111e;
+  --surface-hover: #281727;
+  --surface-active: #311d30;
+  --menu-bg: #140b14;
+  --input-bg: #0a0509;
+  --code-bg: #0a0509;
+  --border: #35203a;
+  --border-soft: #28172b;
+  --scrollbar: #402747;
+  --text: #f9eaf4;
+  --text-muted: #bb9ab2;
+  --text-faint: #806681;
+  --accent: #ff8fc7;
+  --accent-contrast: #2a0719;
+  --success: #ff8fc7;
+  --warning: #e0a06a;
+}

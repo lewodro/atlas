@@ -904,6 +904,9 @@ const THEMES = [
   { id: "forest", label: "Forest", note: "black · muted green" },
   { id: "graphite", label: "Graphite", note: "pure black · white" },
   { id: "funky", label: "Funky", note: "near-black · soft violet" },
+  { id: "amber", label: "Amber", note: "warm black · terminal amber" },
+  { id: "ice", label: "Ice", note: "cold slate · pale cyan" },
+  { id: "rose", label: "Rose", note: "dark plum · soft pink" },
 ];
 
 const ACCENTS = [
