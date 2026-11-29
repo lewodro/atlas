@@ -15,6 +15,7 @@ import json
 import re
 
 import config
+import frontierpolicy
 import llm
 
 BRIEF_SYSTEM = """Return JSON ONLY:
@@ -62,6 +63,10 @@ def run(question: str, *, model: str | None = None, refine: bool = True) -> dict
                       "or use a provider preset with 'atlas models --provider NAME'."),
             "question": question,
         }
+    safe, verdict = frontierpolicy.prepare(question)
+    if safe is None:
+        return {"ok": False, "error": f"frontier policy: {verdict['reason']}",
+                "policy": verdict, "question": question}
     brief = _brief(question, model) if refine else {
         "goal": question, "missing": "", "instructions": "Answer directly."
     }
@@ -82,6 +87,8 @@ def run(question: str, *, model: str | None = None, refine: bool = True) -> dict
             "local_model": model or config.MODEL,
             "frontier_model": config.FRONTIER_MODEL,
             "frontier_endpoint": config.FRONTIER_BASE_URL,
+            "policy": {key: value for key, value in verdict.items() if key != "flags"}
+            | {"flags": verdict["flags"]},
         }
     except Exception as exc:
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}",
