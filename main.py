@@ -72,8 +72,8 @@ def build_system(mode: str, user_text: str, skill_id: str | None = None) -> str:
     notes = memory.recall(user_text)
     if memory.digest():
         notes = memory.digest() + ("\n\n" + notes if notes else "")
-    plan = orchestrator.plan(user_text)
-    skill_ids = list(plan["skills"])
+    profile = capacity.profile(config.MODEL)
+    skill_ids = capacity.skills_for(user_text, config.MODEL)
     chosen = skill_id or FORCE_SKILL
     if chosen and chosen not in skill_ids:
         skill_ids.insert(0, chosen)
@@ -88,8 +88,7 @@ def build_system(mode: str, user_text: str, skill_id: str | None = None) -> str:
         model=config.MODEL,
     )
     # Skills are appended only when the model has room for them.
-    size = prompt.capacity(config.MODEL)
-    limit = {"small": (1, 600), "medium": (2, 1100), "large": (3, 1800)}[size]
+    limit = (profile["skill_slots"], profile["skill_chars"])
     for sid in skill_ids[:limit[0]]:
         skill = skills.load_skill(sid)
         if skill and skill.get("enabled"):
