@@ -16,6 +16,7 @@ import re
 
 import config
 import fstools
+import frontierpolicy
 import llm
 import termtools
 
@@ -79,6 +80,10 @@ def run(request: str, *, model: str | None = None, execute: bool = True) -> dict
                       "ATLAS_FRONTIER_API_KEY and ATLAS_FRONTIER_MODEL in .env."),
             "request": request,
         }
+    safe, verdict = frontierpolicy.prepare(request)
+    if safe is None:
+        return {"ok": False, "error": f"frontier policy: {verdict['reason']}",
+                "policy": verdict, "request": request}
     brief = _spec(request, model)
     try:
         reply = llm.chat(
@@ -134,4 +139,5 @@ def run(request: str, *, model: str | None = None, execute: bool = True) -> dict
         "local_model": model or config.MODEL,
         "frontier_model": config.FRONTIER_MODEL,
         "frontier_endpoint": config.FRONTIER_BASE_URL,
+        "policy": verdict,
     }
