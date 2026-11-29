@@ -34,6 +34,7 @@ import memory
 import profiles
 import modes
 import orchestrator
+import prompt
 import registry
 import skills
 import toolcalls
@@ -67,6 +68,7 @@ def activity_block(hours: int = 24) -> str:
 
 
 def build_system(mode: str, user_text: str, skill_id: str | None = None) -> str:
+    """Compile a capacity-aware prompt with only the layers this turn needs."""
     notes = memory.recall(user_text)
     if memory.digest():
         notes = memory.digest() + ("\n\n" + notes if notes else "")
@@ -79,21 +81,22 @@ def build_system(mode: str, user_text: str, skill_id: str | None = None) -> str:
         fallback = skills.select_skill(user_text)
         if fallback:
             skill_ids.append(fallback)
-    # Project skills must reason from tool results, not from a global scan of ~/dev.
     activity = "" if any(s in skill_ids for s in ("project-explorer", "github-engineer")) else activity_block()
-    prompt = modes.build(mode, notes, activity)
-    prompt += f"\n\nCURRENT DATE: {datetime.date.today().isoformat()} (system clock)."
-    prompt += f"\n\nAGENT ROLE: {plan['role']}"
-    local_card = context.card(user_text, skill_id)
-    if local_card:
-        prompt += "\n\n" + local_card
-    for sid in skill_ids[:2]:
+    system = prompt.compile(
+        user_text, mode=mode, skill_id=skill_id, memory=notes,
+        activity=activity, tools=[name for name in registry.specs()],
+        model=config.MODEL,
+    )
+    # Skills are appended only when the model has room for them.
+    size = prompt.capacity(config.MODEL)
+    limit = {"small": (1, 600), "medium": (2, 1100), "large": (3, 1800)}[size]
+    for sid in skill_ids[:limit[0]]:
         skill = skills.load_skill(sid)
         if skill and skill.get("enabled"):
-            prompt += "\n\nSKILL: " + skill["name"] + "\n" + skill["body"][:1100]
+            system += "\n\nSKILL: " + skill["name"] + "\n" + skill["body"][:limit[1]]
     if freshness.required(user_text) and freshness.web_available():
-        prompt += "\n\n" + freshness.directive(user_text)
-    return prompt
+        system += "\n\n" + freshness.directive(user_text)
+    return system
 
 
 # ---------------------------------------------------------------- plumbing
