@@ -46,12 +46,6 @@ agg docs/media/demo.cast docs/media/demo.gif
   "fps=12,scale=900:-1" docs/media/demo.gif`
 - Keep the terminal at ~100×30, font ≥ 14pt, dark theme.
 
-**Then** uncomment the two lines in the root `README.md` under `## Demo`:
-
-```markdown
-![demo](docs/media/demo.gif)
-```
-
 Tips that make it watchable:
 
 1. Don't record the install. Record the *payoff*: the second session
