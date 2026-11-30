@@ -6,6 +6,20 @@
 | `architecture.svg` | client ↔ GPU box |
 | `memory.svg` | the two-pass write path + guards |
 
+## Guides
+
+| File | What |
+|---|---|
+| `CLI.md` | every everyday command, including fleet and frontier bridges |
+| `FAQ.md` | local-first answers, model sizing, shared agents |
+| `TROUBLESHOOTING.md` | workspace, model, policy and egress problems |
+| `SECURITY.md` | boundaries: workspace, terminal, egress, frontier policy |
+| `THEMES.md` | the nine built-in themes |
+| `SKILLS.md` | instruction skills and locally forged recipes |
+| `DRIVE.md` | the united drive, handoffs and `WINNER.md` |
+| `RESEARCH.md` | the budgeted, validated research loop |
+| `DEPLOY.md` | servers, auth, multiple instances, upgrades |
+
 ## Recording the demo GIF
 
 A 15-second recording beats any paragraph. GitHub renders `.gif` and `.mp4`
