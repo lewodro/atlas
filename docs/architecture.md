@@ -115,3 +115,17 @@ whether it counted. A final answer is allowed only when the rule check sees
 evidence — a file operation for "write", a command for "run", observed markers
 and no failed steps. This is why a 2B model can complete a two-step file task:
 the reasoning loop lives in Python, not in the prompt.
+
+## 5. Where the frontier starts
+
+`bridge.py` and `codebridge.py` are the only paths that send text to a hosted
+model, and they are two-stage by design:
+
+1. the local model writes a compact brief (goal, language, files, constraints);
+2. the frontier model returns the answer or complete file contents.
+
+`frontierpolicy.py` classifies the request first: secrets are redacted,
+local-only content is blocked, and sensitive topics require
+`ATLAS_FRONTIER_CONSENT=1`. Nothing is sent when the `ATLAS_FRONTIER_*` settings
+are missing — the CLI says so explicitly. The harness writes and verifies
+frontier-produced files; the model never gets a shell.
