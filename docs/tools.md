@@ -254,8 +254,8 @@ are present. Frontier output is always labelled with its model and endpoint.
 ## Images and GitHub (local-first)
 
 ```bash
-atlas tools run image_generate --prompt "a quiet mountain" --path images/mountain.svg
-atlas tools run github_issues --repo lewodro/atlas --state open --limit 5
+atlas tools run image_generate --args '{"prompt":"a quiet mountain","path":"images/mountain.svg"}'
+atlas tools run github_issues --args '{"repo":"lewodro/atlas","state":"open","limit":5}'
 ```
 
 - `image_generate` / `image_edit` build deterministic **SVG** files inside the
