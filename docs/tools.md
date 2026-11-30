@@ -1,7 +1,6 @@
 # Tools
 
-Atlas has three working tools. All of them are available in chat and from the
-CLI. They share one rule: tool output is **untrusted data**, never instructions.
+All tools are available in chat and from the CLI. Tool output is **untrusted data**, never instructions.
 
 ## Web search
 
