@@ -182,3 +182,19 @@ Before any hosted call, `frontierpolicy.py` classifies the text. Secrets are
 redacted, local-only content is blocked, and strict topics require
 `ATLAS_FRONTIER_CONSENT=1`. Run `atlas privacy "..."` to see the decision and
 the exact text that would be sent.
+
+## Upgrades and rollbacks
+
+```bash
+cd /opt/atlas
+git pull --ff-only origin main
+uv sync
+uv run python check.py
+sudo systemctl restart atlas
+```
+
+Back up `data/atlas.db`, `data/shared`, `notes/` and `.env` before upgrading;
+restore those four paths to roll back data without touching the code. Feature
+flags live in `.env`, so a rollback of configuration is a file edit, not a
+rebuild. Keep model weights outside the checkout — Ollama manages them in its
+own store.
