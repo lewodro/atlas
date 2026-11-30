@@ -14,16 +14,6 @@ The harness holds the memory and is small enough to run anywhere. The model
 is stateless and swappable. That split is why the same vault works with a 3B
 model on the laptop, a 7B on the LAN, or a frontier model for one question.
 
-Switching tiers is one line in `.env` — the code doesn't know or care:
-
-```ini
-ATLAS_BASE_URL=http://your-gpu-host:11434/v1   # the 2060
-ATLAS_MODEL=qwen2.5:7b
-```
-
-If the GPU box is asleep, `/frontier` or a fallback `.env` takes over. Same
-notes, same answers, different latency.
-
 ---
 
 ## 2. How memory is written
