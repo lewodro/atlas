@@ -385,6 +385,15 @@ For older platform notes see [SETUP-MAC.md](SETUP-MAC.md) and
 See [docs/DEPLOY.md](docs/DEPLOY.md) for systemd/launchd, a united shared
 drive, reverse proxy + auth, and running several instances behind one server.
 
+## Documentation index
+
+- [Architecture](docs/architecture.md) — memory guards, harness-owned loop, frontier boundary
+- [CLI reference](docs/CLI.md) — tools, fleet, bridges, privacy checks
+- [Tools](docs/tools.md) and [research](docs/RESEARCH.md)
+- [Skills](docs/SKILLS.md), [united drive](docs/DRIVE.md) and [FAQ](docs/FAQ.md)
+- [Security](docs/SECURITY.md), [troubleshooting](docs/TROUBLESHOOTING.md), [themes](docs/THEMES.md)
+- [Deployment](docs/DEPLOY.md) — servers, auth, upgrades and rollbacks
+
 ## Privacy & security
 
 `data/` and `notes/` are gitignored; Git history contains no `.env`, database,
