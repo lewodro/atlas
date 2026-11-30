@@ -16,7 +16,6 @@ import re
 import sqlite3
 import time
 import uuid
-from pathlib import Path
 
 from config import ROOT_DATA
 
