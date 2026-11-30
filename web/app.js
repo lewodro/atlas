@@ -25,6 +25,8 @@ const state = {
   sending: false,
   controller: null,
   filter: "",
+  selecting: false,
+  selected: new Set(),
   memories: [],
   categories: [],
   view: "chat",
@@ -243,29 +245,64 @@ $("#collapse").onclick = () => {
 
 /* ---------------------------------------------------------------- chat */
 
+function visibleSessions() {
+  const q = state.filter.toLowerCase();
+  return state.sessions.filter((s) =>
+    !q || s.title.toLowerCase().includes(q) || s.mode.includes(q));
+}
+
 function renderSessions() {
   const box = $("#sessions");
-  const q = state.filter.toLowerCase();
-  const list = state.sessions.filter((s) =>
-    !q || s.title.toLowerCase().includes(q) || s.mode.includes(q));
+  const list = visibleSessions();
+
+  $("#bulk-bar").hidden = !state.selecting;
+  $("#bulk-toggle").classList.toggle("active", state.selecting);
+  $("#bulk-toggle").title = state.selecting ? "Exit selection" : "Select chats";
+  $("#bulk-toggle").setAttribute("aria-pressed", state.selecting ? "true" : "false");
+  $("#bulk-all").checked = list.length > 0 && list.every((s) => state.selected.has(s.id));
+  $("#bulk-count").textContent = state.selected.size
+    ? `${state.selected.size} selected` : "none selected";
+  $("#bulk-delete").disabled = !state.selected.size;
 
   box.innerHTML = "";
   if (!list.length) {
-    box.innerHTML = `<div class="empty-note">No chats${q ? " match your search" : " yet"}.</div>`;
+    box.innerHTML = `<div class="empty-note">No chats${state.filter ? " match your search" : " yet"}.</div>`;
     return;
   }
   for (const s of list) {
     const row = document.createElement("div");
-    row.className = "chat-row" + (s.id === state.current ? " active" : "");
+    const picked = state.selected.has(s.id);
+    row.className = "chat-row" + (s.id === state.current ? " active" : "")
+      + (state.selecting ? " selecting" : "") + (picked ? " picked" : "");
     row.innerHTML = `
+      ${state.selecting ? `<input type="checkbox" class="pick" ${picked ? "checked" : ""} tabindex="-1" aria-label="Select ${esc(s.title)}" />` : ""}
       <span class="name">${esc(s.title)}</span>
       <span class="meta">${ago(s.updated)}</span>
-      <button class="kill" title="Delete chat">${icon("close")}</button>`;
-    row.onclick = () => { openSession(s.id); $("#sidebar").classList.remove("open"); };
-    row.querySelector(".name").ondblclick = () => renameSession(s);
-    row.querySelector(".kill").onclick = (e) => { e.stopPropagation(); removeSession(s); };
+      ${state.selecting ? "" : `<button class="kill" title="Delete chat">${icon("close")}</button>`}`;
+    row.onclick = (e) => {
+      if (e.target.closest(".kill")) return;
+      if (state.selecting) {
+        if (state.selected.has(s.id)) state.selected.delete(s.id);
+        else state.selected.add(s.id);
+        renderSessions();
+        return;
+      }
+      openSession(s.id); $("#sidebar").classList.remove("open");
+    };
+    row.querySelector(".name").ondblclick = () => {
+      if (!state.selecting) renameSession(s);
+    };
+    row.querySelector(".kill")?.addEventListener("click", (e) => {
+      e.stopPropagation(); removeSession(s);
+    });
     box.appendChild(row);
   }
+}
+
+function setSelecting(on) {
+  state.selecting = on;
+  if (!on) state.selected.clear();
+  renderSessions();
 }
 
 function welcome() {
@@ -361,6 +398,8 @@ function scrollDown() {
 
 async function refreshSessions() {
   state.sessions = (await api("/api/sessions")).sessions;
+  const live = new Set(state.sessions.map((s) => s.id));
+  for (const id of state.selected) if (!live.has(id)) state.selected.delete(id);
   renderSessions();
   if (state.view === "usage") renderUsage();
   if (state.usageOpen) renderUsagePanel();
@@ -1546,7 +1585,46 @@ $("#stop").onclick = () => state.controller?.abort();
 $("#new-chat").onclick = () => { setView("chat"); newChat(); };
 $("#filter").oninput = (e) => { state.filter = e.target.value; renderSessions(); };
 
+$("#bulk-toggle").onclick = () => setSelecting(!state.selecting);
+$("#bulk-cancel").onclick = () => setSelecting(false);
+$("#bulk-all").onchange = (e) => {
+  visibleSessions().forEach((s) => {
+    if (e.target.checked) state.selected.add(s.id);
+    else state.selected.delete(s.id);
+  });
+  renderSessions();
+};
+$("#bulk-delete").onclick = deleteSelected;
+
+function deleteSelected() {
+  const ids = [...state.selected];
+  if (!ids.length) return;
+  const noun = `chat${ids.length === 1 ? "" : "s"}`;
+  if (!confirm(`Delete ${ids.length} selected ${noun}? Saved memories are kept.`)) return;
+  api("/api/sessions/delete", {
+    method: "POST",
+    body: JSON.stringify({ ids, current: state.current }),
+  }).then(async (result) => {
+    const deleted = new Set(result.deleted || []);
+    const failed = result.failed || [];
+    state.selected.clear();
+    if (deleted.size) {
+      state.sessions = state.sessions.filter((s) => !deleted.has(s.id));
+      if (deleted.has(state.current)) state.current = null;
+    }
+    await refreshSessions();
+    await refreshStats();
+    setSelecting(false);
+    if (failed.length) alert(`${failed.length} ${noun} could not be deleted.`);
+    if (!state.current) {
+      if (state.sessions.length) await openSession(state.sessions[0].id);
+      else await newChat();
+    }
+  }).catch((err) => alert(err.message));
+}
+
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.selecting) { setSelecting(false); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault(); setView("chat"); newChat();
   }

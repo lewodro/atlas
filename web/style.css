@@ -227,6 +227,38 @@ svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; s
   font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--text-faint);
 }
+.chats-head { display: flex; align-items: center; justify-content: space-between; padding-right: 6px; }
+.chats-head .section-label { padding-right: 0; }
+.pencil-btn {
+  width: 22px; height: 22px; padding: 0;
+  opacity: 0; transition: opacity .15s ease, color .15s ease;
+}
+.pencil-btn svg { width: 13px; height: 13px; }
+.chats-block:hover .pencil-btn { opacity: 1; }
+.pencil-btn.active { opacity: 1; color: var(--accent); }
+.pencil-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .pencil-btn { opacity: .55; } }
+
+/* Bulk chat selection: quiet bar above the list, only while selecting. */
+.bulk-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 8px; margin: 0 2px;
+  border: 1px solid var(--border-soft); border-radius: 8px;
+  background: var(--surface); font-size: 11px; color: var(--text-muted);
+}
+.bulk-bar[hidden] { display: none; }
+.bulk-all { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.bulk-all input, .chat-row .pick { accent-color: var(--accent); cursor: pointer; margin: 0; }
+#bulk-count { margin-left: auto; font: 10px var(--mono); color: var(--text-faint); }
+#bulk-delete, #bulk-cancel {
+  padding: 2px 7px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface-2); color: var(--text-muted); font-size: 10.5px;
+}
+#bulk-delete { color: var(--danger); }
+#bulk-delete:disabled { opacity: .4; cursor: default; }
+.chat-row .pick { width: 13px; height: 13px; flex: none; pointer-events: none; }
+.chat-row.selecting { padding-right: 10px; }
+.chat-row.picked { background: var(--surface-hover); color: var(--text); }
 #sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; padding: 0 4px 6px; }
 .chat-row {
   position: relative;

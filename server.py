@@ -916,6 +916,20 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return self._json({"ok": True, **models.describe(), "saved": saved})
 
+            if path == "/api/sessions/delete":
+                ids = body.get("ids")
+                if not isinstance(ids, list):
+                    return self._json({"error": "ids must be a list"}, 400)
+                deleted, failed = [], []
+                for raw in ids[:500]:
+                    sid = str(raw)
+                    try:
+                        memory.delete_session(sid)
+                        deleted.append(sid)
+                    except (ValueError, OSError):
+                        failed.append(sid)
+                return self._json({"deleted": deleted, "failed": failed})
+
             if path == "/api/sessions":
                 mode = modes.canonical(body.get("mode") or "")
                 sid = memory.create_session(mode=mode, model=body.get("model"))
