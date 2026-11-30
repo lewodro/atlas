@@ -12,7 +12,6 @@ ledger like any other outbound API call.
 from __future__ import annotations
 
 import json
-import re
 
 import config
 import fstools
