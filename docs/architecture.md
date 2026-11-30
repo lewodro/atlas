@@ -96,3 +96,22 @@ note by hand re-embeds exactly that note — never the whole vault.
 
 Each of those is a real choice you can reverse later — the memory format
 doesn't depend on any of them.
+
+---
+
+## 4. The harness owns the loop
+
+A local model is not trusted to manage its own context. Three modules decide
+what it sees and when it stops:
+
+| Module | Decision |
+|---|---|
+| `prompt.py` | layers the system prompt by priority; drops memory/activity before the goal |
+| `capacity.py` | caps tools and skills per model size (2B → a small safe catalog) |
+| `harnessrules.py` | bounds steps, retries, observation size and time; checks goal evidence |
+
+The model proposes a step. The harness decides whether that step may run and
+whether it counted. A final answer is allowed only when the rule check sees
+evidence — a file operation for "write", a command for "run", observed markers
+and no failed steps. This is why a 2B model can complete a two-step file task:
+the reasoning loop lives in Python, not in the prompt.
