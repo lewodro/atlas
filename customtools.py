@@ -106,7 +106,7 @@ def _handler(spec: dict):
     params = spec.get("params") or {}
 
     def http(args: dict) -> str:
-        from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+        from urllib.parse import urlencode, urlparse, urlunparse
 
         supplied = {key: str(value) for key, value in (args or {}).items()
                     if key in params}
