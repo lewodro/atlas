@@ -26,7 +26,8 @@ atlas> You prefer short answers. You're learning Python on an M4.
 
 - **Persistent memory** in local SQLite + Markdown, isolated per profile.
 - **Real tools**: web search/fetch, company research, filesystem, Git, terminal,
-  code execution, images, and local model runtimes. See `docs/tools.md`.
+  code execution, local SVG images, read-only GitHub issues/PRs, and local model
+  runtimes. See `docs/tools.md`.
 - **Slash palette**: press `/` anywhere in the composer to insert a skill,
   tool prompt or goal without leaving the keyboard.
 - **Saved chats**, bulk selection, artifacts, usage and a small local agent

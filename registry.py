@@ -21,7 +21,9 @@ from typing import Any, Callable
 
 import config
 import fstools
+import githubtools
 import gittools
+import imagetools
 import mathtools
 import research
 import skills
@@ -336,6 +338,26 @@ def _git_log(args: dict) -> str:
     return gittools.log_text(int(args.get("limit", 8)))
 
 
+def _image_generate(args: dict) -> dict:
+    return imagetools.generate(args)
+
+
+def _image_edit(args: dict) -> dict:
+    return imagetools.edit(args)
+
+
+def _github_issues(args: dict) -> str:
+    return githubtools.issues(args)
+
+
+def _github_pulls(args: dict) -> str:
+    return githubtools.pulls(args)
+
+
+def _github_repo(args: dict) -> str:
+    return githubtools.repo_info(args)
+
+
 def register_builtins() -> None:
     register(ToolSpec(
         id="web_search",
@@ -438,6 +460,57 @@ def register_builtins() -> None:
             "limit": {"type": "integer", "description": "default 8"}}},
         handler=_git_log, category="git", provider="atlas",
         available=gittools.is_repo,
+    ))
+    register(ToolSpec(
+        id="image_generate",
+        description="Generate a local SVG image from a text prompt. No external service; saved inside the workspace and shown as an artifact.",
+        parameters={"type": "object", "properties": {
+            "prompt": {"type": "string", "description": "what the image should show"},
+            "title": {"type": "string", "description": "short caption drawn on the image"},
+            "path": {"type": "string", "description": "relative .svg path, e.g. images/chart.svg"}},
+            "required": ["prompt"]},
+        handler=_image_generate, category="media", provider="atlas",
+        available=imagetools.available,
+    ))
+    register(ToolSpec(
+        id="image_edit",
+        description="Edit an existing local SVG image: set background colour, caption, or scale.",
+        parameters={"type": "object", "properties": {
+            "path": {"type": "string", "description": "relative .svg path"},
+            "background": {"type": "string", "description": "#rrggbb"},
+            "caption": {"type": "string"},
+            "scale": {"type": "number", "description": "0.25 to 4"}},
+            "required": ["path"]},
+        handler=_image_edit, category="media", provider="atlas",
+        available=imagetools.available,
+    ))
+    register(ToolSpec(
+        id="github_issues",
+        description="List issues in an allowlisted GitHub repository (read-only, uses gh CLI).",
+        parameters={"type": "object", "properties": {
+            "repo": {"type": "string", "description": "owner/name"},
+            "state": {"type": "string", "enum": ["open", "closed", "all"]},
+            "limit": {"type": "integer", "description": "1-20, default 5"}}},
+        handler=_github_issues, category="github", provider="atlas",
+        available=githubtools.available,
+    ))
+    register(ToolSpec(
+        id="github_prs",
+        description="List pull requests in an allowlisted GitHub repository (read-only, uses gh CLI).",
+        parameters={"type": "object", "properties": {
+            "repo": {"type": "string", "description": "owner/name"},
+            "state": {"type": "string", "enum": ["open", "closed", "all"]},
+            "limit": {"type": "integer", "description": "1-20, default 5"}}},
+        handler=_github_pulls, category="github", provider="atlas",
+        available=githubtools.available,
+    ))
+    register(ToolSpec(
+        id="github_repo",
+        description="Show description, default branch, visibility and stars for an allowlisted GitHub repository (read-only).",
+        parameters={"type": "object", "properties": {
+            "repo": {"type": "string", "description": "owner/name"}}},
+        handler=_github_repo, category="github", provider="atlas",
+        available=githubtools.available,
     ))
 
 

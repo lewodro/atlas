@@ -251,6 +251,29 @@ The bridge (`atlas bridge "question"`) works in two explicit stages:
 Nothing is sent to a frontier API unless all three `ATLAS_FRONTIER_*` settings
 are present. Frontier output is always labelled with its model and endpoint.
 
+## Images and GitHub (local-first)
+
+```bash
+atlas tools run image_generate --prompt "a quiet mountain" --path images/mountain.svg
+atlas tools run github_issues --repo lewodro/atlas --state open --limit 5
+```
+
+- `image_generate` / `image_edit` build deterministic **SVG** files inside the
+  workspace. No external image service, no API key. Generated files are
+  registered as artifacts so the GUI can preview them.
+- `github_issues`, `github_prs` and `github_repo` are **read-only** and go
+  through the local `gh` CLI. Repositories must be in an allowlist at
+  `data/github.json` (`{"repos": ["owner/name"]}`, default `lewodro/atlas`).
+  Nothing here stores credentials.
+
+## Chat selection
+
+Hover the **Chats** header in the sidebar and click the pencil. Checkboxes
+appear on each chat; the bar above the list selects all, shows the count and
+deletes the selection through `POST /api/sessions/delete`. Saved memories are
+kept; the permanent terminal session cannot be deleted. `Escape` exits
+selection mode.
+
 ## Tests
 
 ```bash
