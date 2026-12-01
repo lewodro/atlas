@@ -33,8 +33,7 @@ import toolpolicy
 # fits in a 2B model's context and every entry comes from the registry.
 _ALLOWED = {
     "files", "terminal", "web_search", "web_fetch", "company_research",
-    "plot_function", "skills_list", "skills_load", "git_status", "git_diff",
-    "git_log", "git_init", "share",
+    "plot_function", "skills_list", "skills_load", "git", "github", "share",
 }
 
 PLAN_SYSTEM = """You are Atlas's goal executor. Return JSON ONLY:

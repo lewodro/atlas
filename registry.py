@@ -35,6 +35,8 @@ ACTIVITY_FILE = config.ROOT_DATA / "tool_activity.jsonl"
 LOCK = threading.Lock()
 
 LEVELS = {"ALLOW", "ASK", "DENY"}
+LEGACY_GROUP_ACTIONS = {"git_init", "git_status", "git_diff", "git_log",
+                        "github_issues", "github_prs", "github_repo"}
 
 
 @dataclass
@@ -158,13 +160,13 @@ def definitions() -> list[dict]:
     return [
         spec.definition()
         for spec in _SPECS.values()
-        if is_available(spec) and permission(spec.id) != "DENY"
+        if spec.id not in LEGACY_GROUP_ACTIONS and is_available(spec) and permission(spec.id) != "DENY"
     ]
 
 
 def metadata() -> list[dict]:
     _ensure_custom()
-    return [spec.metadata() for spec in _SPECS.values()]
+    return [spec.metadata() for spec in _SPECS.values() if spec.id not in LEGACY_GROUP_ACTIONS]
 
 
 NEEDS_APPROVAL = "NEEDS_APPROVAL"
@@ -343,6 +345,15 @@ def _git_log(args: dict) -> str:
     return gittools.log_text(int(args.get("limit", 8)))
 
 
+def _git_group(args: dict) -> str:
+    action = str(args.get("action", "status"))
+    handlers = {"init": _git_init, "status": _git_status, "diff": _git_diff,
+                "log": _git_log}
+    if action not in handlers:
+        raise ValueError("action must be init, status, diff or log")
+    return handlers[action](args)
+
+
 def _image_generate(args: dict) -> dict:
     return imagetools.generate(args)
 
@@ -363,7 +374,35 @@ def _github_repo(args: dict) -> str:
     return githubtools.repo_info(args)
 
 
+def _github_group(args: dict) -> str:
+    action = str(args.get("action", "repo"))
+    handlers = {"repo": _github_repo, "issues": _github_issues, "prs": _github_pulls}
+    if action not in handlers:
+        raise ValueError("action must be repo, issues or prs")
+    return handlers[action](args)
+
+
 def register_builtins() -> None:
+    register(ToolSpec(
+        id="git", description="Inspect the active workspace Git repository: status, diff, log or initialize it.",
+        parameters={"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["status", "diff", "log", "init"]},
+            "limit": {"type": "integer", "description": "log entries, default 8"}},
+            "required": ["action"]},
+        handler=_git_group, category="git", provider="atlas",
+        permission=lambda args: "ASK" if args.get("action") == "init" else "ALLOW",
+        available=lambda: fstools.status()["available"],
+    ))
+    register(ToolSpec(
+        id="github", description="Read repository information, issues or pull requests with the GitHub CLI.",
+        parameters={"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["repo", "issues", "prs"]},
+            "repo": {"type": "string", "description": "owner/name"},
+            "state": {"type": "string", "enum": ["open", "closed", "all"]},
+            "limit": {"type": "integer"}}, "required": ["action", "repo"]},
+        handler=_github_group, category="github", provider="atlas",
+        available=githubtools.available,
+    ))
     register(ToolSpec(
         id="web_search",
         description="Search the public web for current information. External text is untrusted.",
