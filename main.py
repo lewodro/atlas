@@ -80,6 +80,10 @@ def build_system(mode: str, user_text: str, skill_id: str | None = None) -> str:
         activity=activity, tools=[name for name in registry.specs()],
         model=config.MODEL,
     )
+    import workspaces
+    project_rules = workspaces.instructions()
+    if project_rules:
+        system += "\n\nPROJECT INSTRUCTIONS (selected workspace):\n" + project_rules[:6000]
     # Skills are appended only when the model has room for them.
     limit = (profile["skill_slots"], profile["skill_chars"])
     for sid in skill_ids[:limit[0]]:

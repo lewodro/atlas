@@ -14,11 +14,16 @@ import fstools
 import profiles
 import skills
 import workspace
+import workspaces
 
 PROJECT_WORDS = ("project", "repo", "repository", "workspace", "branch", "commit", "diff", "code")
 
 
 def _facts(query: str, k: int = 4) -> list[str]:
+    if not workspaces.is_primary():
+        # Older profile memories lack a workspace tag. Keep them out of new
+        # projects until the user explicitly adds workspace context there.
+        return []
     user = profiles.active()
     rows = profiles.search(user, query, k=k)
     low = query.lower()
