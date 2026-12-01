@@ -679,8 +679,18 @@ dialog#configure::backdrop { background: rgba(5, 8, 11, .74); }
 .harness-drive summary { cursor: pointer; color: var(--text-muted); }
 .harness-drive summary span { color: var(--text-faint); font: 11px var(--mono); margin-left: 8px; }
 .harness-drive[open] { display: grid; gap: 10px; }
-.tool-permission { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--border-soft); border-radius: 8px; color: var(--text-muted); }
-.tool-permission select { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text); }
+.tool-group, .permission-group { border: 1px solid var(--border-soft); border-radius: 9px; margin: 8px 0; background: var(--surface); }
+.tool-group summary, .permission-group summary { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 11px 13px; color: var(--text); font-size: 12px; font-weight: 600; list-style: none; }
+.tool-group summary::-webkit-details-marker, .permission-group summary::-webkit-details-marker { display: none; }
+.tool-group summary::before, .permission-group summary::before { content: '›'; color: var(--text-faint); font-size: 16px; line-height: 10px; transition: transform .15s; }
+.tool-group[open] summary::before, .permission-group[open] summary::before { transform: rotate(90deg); }
+.tool-group summary small, .permission-group summary small { margin-left: auto; color: var(--text-faint); font: 10px var(--mono); }
+.tool-group .card-grid { padding: 0 10px 10px; }
+.permission-actions-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px 18px; padding: 0 12px 10px; }
+.tool-permission { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 7px 0; border-top: 1px solid var(--border-soft); color: var(--text-muted); font: 11px var(--mono); }
+.tool-permission span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-permission.unavailable { opacity: .5; }
+.tool-permission select { width: 74px; flex: none; padding: 4px 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: 11px var(--sans); }
 .tool-run-dialog { width: min(560px, 94vw); padding: 20px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-lg); }
 .tool-run-dialog::backdrop { background: rgba(5, 8, 11, .74); }
 .tool-run-dialog .field textarea { width: 100%; margin-top: 6px; padding: 10px; background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font: 12px/1.5 var(--mono); resize: vertical; }
@@ -836,7 +846,7 @@ dialog#configure::backdrop { background: rgba(5, 8, 11, .74); }
 
 /* -------------------------------------------------- settings structure */
 
-dialog#configure { width: min(760px, 94vw); }
+dialog#configure { width: min(850px, 94vw); max-height: min(760px, 88vh); overflow: hidden; }
 .settings-shell { display: grid; grid-template-columns: 158px 1fr; min-height: 380px; }
 .settings-tabs {
   display: flex; flex-direction: column; gap: 2px;
@@ -849,7 +859,7 @@ dialog#configure { width: min(760px, 94vw); }
 }
 .settings-tabs button:hover { background: var(--surface-hover); color: var(--text); }
 .settings-tabs button.active { background: var(--surface-active); color: var(--text); }
-.settings-main { padding: 18px 20px; gap: 13px; overflow-y: auto; }
+.settings-main { padding: 18px 20px; gap: 13px; max-height: min(760px, 88vh); min-width: 0; overflow-y: auto; }
 .settings-panel { display: flex; flex-direction: column; gap: 10px; }
 .settings-panel[hidden] { display: none; }
 .field-label.spaced { margin-top: 10px; }
@@ -857,6 +867,7 @@ dialog#configure { width: min(760px, 94vw); }
 .settings-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .settings-list span { padding: 5px 9px; border: 1px solid var(--border-soft); border-radius: 99px; color: var(--text-muted); font-size: 11px; }
 .settings-list span.on { color: var(--accent); border-color: var(--accent-line); }
+#settings-tools { display: block; }
 
 .theme-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .theme-card {
