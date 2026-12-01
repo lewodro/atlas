@@ -686,6 +686,13 @@ dialog#configure::backdrop { background: rgba(5, 8, 11, .74); }
 .provider-key-row { display: flex; align-items: end; gap: 8px; }
 .provider-key-row .field { flex: 1; margin: 0; }
 .provider-key-row button { flex: none; }
+.model-inventory { max-height: 210px; overflow: auto; border: 1px solid var(--border-soft); border-radius: 8px; }
+.model-inventory-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px; border-bottom: 1px solid var(--border-soft); font-size: 11px; }
+.model-inventory-row:last-child { border-bottom: 0; }
+.model-inventory-row div { min-width: 0; }
+.model-inventory-row b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
+.model-inventory-row small { display: block; color: var(--text-faint); font: 10px var(--mono); }
+.model-inventory-row > span { flex: none; color: var(--text-muted); font: 10px var(--mono); }
 .settings-section-head { display: flex; align-items: baseline; justify-content: space-between; }
 .settings-section-head .status-line { margin: 3px 0 0; }
 .harness-drive { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 8px; }

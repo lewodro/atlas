@@ -1575,6 +1575,26 @@ function renderToolPermissions() {
   });
 }
 
+async function renderModelInventory() {
+  const target = $("#cfg-inventory");
+  target.textContent = "Scanning local models…";
+  try {
+    const data = await api("/api/models/inventory");
+    target.innerHTML = (data.models || []).map((model) => `<div class="model-inventory-row">
+      <div><b>${esc(model.name)}</b><small>${esc(model.source)} · ${esc(model.backend)}</small></div>
+      <span>${esc(model.parameters || model.format || "unknown")} · ${esc(model.quantization || (model.trainable ? "trainable weights" : "inference"))}</span>
+    </div>`).join("") || '<p class="status-line">No local model files found.</p>';
+  } catch (error) { target.textContent = error.message; }
+}
+
+$("#cfg-model-path-add").onclick = async () => {
+  try {
+    await api("/api/models/paths", { method: "POST", body: JSON.stringify({ path: $("#cfg-model-path").value }) });
+    $("#cfg-model-path").value = "";
+    await renderModelInventory();
+  } catch (error) { $("#cfg-status").textContent = error.message; }
+};
+
 $("#mcp-transport").onchange = () => {
   const http = $("#mcp-transport").value === "http";
   $("#mcp-target").placeholder = http ? "https://server.example/mcp" : "Command, e.g. uv";
@@ -1603,6 +1623,7 @@ document.querySelectorAll(".settings-tabs button").forEach((button) => {
   button.onclick = () => {
     selectSettingsTab(button.dataset.tab);
     if (button.dataset.tab === "harness") { refreshFleet(); refreshDrive(); }
+    if (button.dataset.tab === "models") renderModelInventory();
     if (button.dataset.tab === "tools") {
       refreshMcp().catch((err) => { $("#mcp-status").textContent = err.message; });
       renderToolPermissions();

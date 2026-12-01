@@ -52,6 +52,7 @@ import librarian
 import memory
 import mcpbridge
 import models
+import modelinventory
 import modes
 import orchestrator
 import profiles
@@ -682,6 +683,8 @@ class Handler(BaseHTTPRequestHandler):
                         "reachable": bool(models.list_models(other, "")),
                     })
                 return self._json(models.describe())
+            if path == "/api/models/inventory":
+                return self._json(modelinventory.discover())
             if path == "/api/goal":
                 return self._json({"goal": goals.current()})
             if path == "/api/tools":
@@ -1048,6 +1051,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, **models.describe(),
                                    "saved": {"base_url": saved["base_url"],
                                              "model": saved["model"]}})
+            if path == "/api/models/paths":
+                try:
+                    return self._json({"paths": modelinventory.add_path(str(body.get("path", "")))})
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
 
             if path == "/api/sessions/delete":
                 ids = body.get("ids")
