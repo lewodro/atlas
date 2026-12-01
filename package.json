@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "scripts": {
+    "build:terminal": "esbuild web/terminal.js --bundle --format=iife --outfile=web/vendor/terminal.bundle.js"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.0"
+  }
+}

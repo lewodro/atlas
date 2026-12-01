@@ -606,6 +606,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(WEB / "index.html")
             if path in {"/app.js", "/style.css", "/slash.js"}:
                 return self._file(WEB / path.lstrip("/"))
+            if path in {"/vendor/terminal.bundle.js", "/vendor/terminal.bundle.css"}:
+                return self._file(WEB / path.lstrip("/"))
             if path == "/api/stats":
                 current = models.load()
                 return self._json({
