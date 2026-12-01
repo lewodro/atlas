@@ -56,11 +56,17 @@ def configure_workspace(path: str) -> str:
     if not expanded.is_dir():
         raise ToolError("workspace must be an existing directory")
     save_config(workspace=str(expanded))
+    if CONFIG_FILE == config.ROOT_DATA / "tools.json":
+        import workspaces
+        workspaces.open_folder(str(expanded))
     return str(expanded)
 
 
 def workspace() -> Path:
-    raw = load_config().get("workspace") or os.getenv("ATLAS_WORKSPACE", "")
+    import workspaces
+    raw = os.getenv("ATLAS_WORKSPACE", "") or (
+        load_config().get("workspace", "") if CONFIG_FILE != config.ROOT_DATA / "tools.json"
+        else workspaces.active()["path"])
     # A fresh clone is a code agent too: default to the Atlas checkout. Users
     # can point ATLAS_WORKSPACE (or `atlas tools configure --workspace`) at a
     # different project. Confinement and hidden-file refusal still apply.
