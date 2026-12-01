@@ -34,8 +34,14 @@ class Registry(unittest.TestCase):
         ids = {row["id"] for row in registry.metadata()}
         self.assertTrue({
             "web_search", "web_fetch", "files",
-            "git_status", "git_diff", "git_log",
+            "git", "github",
         } <= ids)
+        self.assertFalse({"git_status", "git_diff", "git_log"} & ids)
+
+    def test_grouped_git_actions_keep_init_approval(self):
+        self.assertEqual(registry.permission("git", {"action": "status"}), "ALLOW")
+        self.assertEqual(registry.permission("git", {"action": "init"}), "ASK")
+        self.assertEqual(registry.run("git", {"action": "init"})["error"], registry.NEEDS_APPROVAL)
 
     def test_provider_registration(self):
         spec = registry.ToolSpec(

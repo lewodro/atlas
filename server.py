@@ -404,6 +404,8 @@ def stream_turn(session_id: str, user_text: str, mode: str, model: str | None = 
                     wanted = research.extract_company(user_text)
                     if wanted:
                         args["company"] = wanted
+                git_action = args.get("action") if call["name"] == "git" else {
+                    "git_status": "status", "git_diff": "diff"}.get(call["name"])
                 call_id = call["id"] or f"call_{i}"
                 level = registry.permission(call["name"], args)
                 approved = level != "ASK"
@@ -431,7 +433,7 @@ def stream_turn(session_id: str, user_text: str, mode: str, model: str | None = 
                         fetched_for_skill = True
                     if call["name"] == "company_research" and result["ok"]:
                         company_researched = True
-                    if call["name"] == "git_status" and "diff" not in git_prompts:
+                    if git_action == "status" and "diff" not in git_prompts:
                         git_prompts.add("diff")
                     tool_text = registry.content(result)
                     tool_outputs.append((call["name"], tool_text))
@@ -470,14 +472,14 @@ def stream_turn(session_id: str, user_text: str, mode: str, model: str | None = 
                         "Include sections and name at least two real source URLs. "
                         "Do not call more tools."})
                 if skill_id == "github-engineer" and not tool_text.startswith("TOOL ERROR"):
-                    if call["name"] == "git_status" and "diff" not in git_prompts:
+                    if git_action == "status" and "diff" not in git_prompts:
                         git_prompts.add("diff")
                         messages.append({"role": "user", "content":
-                            "Follow the active skill: call git_diff now before answering."})
-                    elif call["name"] not in ("git_status", "git_diff") and "status" not in git_prompts:
+                            "Follow the active skill: call git with action diff now before answering."})
+                    elif git_action not in ("status", "diff") and "status" not in git_prompts:
                         git_prompts.add("status")
                         messages.append({"role": "user", "content":
-                            "Follow the active skill: call git_status and git_diff now before answering."})
+                            "Follow the active skill: call git with actions status and diff before answering."})
         else:
             if tracker.blocked():
                 answer = freshness.failure(label)

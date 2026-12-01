@@ -15,7 +15,7 @@ import prompt
 CORE_TOOLS = {"files", "terminal", "web_search", "web_fetch", "share"}
 FULL_TOOLS = CORE_TOOLS | {
     "company_research", "plot_function", "skills_list", "skills_load",
-    "git_status", "git_diff", "git_log", "git_init",
+    "git", "github",
 }
 
 
