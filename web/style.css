@@ -719,6 +719,7 @@ dialog#configure::backdrop { background: rgba(5, 8, 11, .74); }
 .tool-permission span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-permission.unavailable { opacity: .5; }
 .tool-permission select { width: 74px; flex: none; padding: 4px 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: 11px var(--sans); }
+#tools-mode { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); font: 12px var(--sans); }
 .tool-run-dialog { width: min(560px, 94vw); padding: 20px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-lg); }
 .tool-run-dialog::backdrop { background: rgba(5, 8, 11, .74); }
 .tool-run-dialog .field textarea { width: 100%; margin-top: 6px; padding: 10px; background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font: 12px/1.5 var(--mono); resize: vertical; }

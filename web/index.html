@@ -314,7 +314,11 @@
       </section>
 
       <section class="settings-panel" data-panel="tools" hidden>
-        <p class="panel-copy">Choose which registered tools Atlas may run automatically.</p>
+        <p class="panel-copy">Agent permissions for the active workspace. Your terminal commands are always under your control.</p>
+        <label class="field"><span class="field-label">Permission mode</span>
+          <select id="tools-mode"><option value="approval">Ask for every tool</option>
+            <option value="balanced">Use per-tool permissions</option>
+            <option value="trusted">Autonomous in this workspace</option></select></label>
         <button type="button" id="tools-allow-all">Allow available tools</button>
         <div id="settings-tools" class="settings-list"></div>
         <div class="field-label spaced">MCP servers</div>

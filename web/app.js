@@ -1575,6 +1575,19 @@ function renderToolPermissions() {
   });
 }
 
+async function refreshPermissionMode() {
+  const data = await api("/api/permissions");
+  $("#tools-mode").value = data.mode || "balanced";
+}
+$("#tools-mode").onchange = async (event) => {
+  try {
+    await api("/api/permissions/mode", { method: "POST",
+      body: JSON.stringify({ mode: event.target.value }) });
+    await refreshTools();
+    renderToolPermissions();
+  } catch (error) { $("#cfg-status").textContent = error.message; }
+};
+
 async function renderModelInventory() {
   const target = $("#cfg-inventory");
   target.textContent = "Scanning local models…";
@@ -1625,6 +1638,7 @@ document.querySelectorAll(".settings-tabs button").forEach((button) => {
     if (button.dataset.tab === "harness") { refreshFleet(); refreshDrive(); }
     if (button.dataset.tab === "models") renderModelInventory();
     if (button.dataset.tab === "tools") {
+      refreshPermissionMode().catch((err) => { $("#cfg-status").textContent = err.message; });
       refreshMcp().catch((err) => { $("#mcp-status").textContent = err.message; });
       renderToolPermissions();
     }
