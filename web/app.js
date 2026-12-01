@@ -1025,12 +1025,30 @@ function toolCard(t) {
   </article>`;
 }
 
+const TOOL_GROUPS = {
+  git: "Git", github: "GitHub", web: "Web and research", terminal: "Terminal",
+  files: "Files", skills: "Skills", media: "Images", study: "Study",
+  mcp: "MCP servers", general: "Other tools",
+};
+
+function groupedTools() {
+  const groups = new Map();
+  for (const tool of state.tools) {
+    const category = tool.provider === "mcp" ? "mcp" : tool.category || "general";
+    if (!groups.has(category)) groups.set(category, []);
+    groups.get(category).push(tool);
+  }
+  return [...groups].sort(([a], [b]) => (TOOL_GROUPS[a] || a).localeCompare(TOOL_GROUPS[b] || b));
+}
+
 function renderTools() {
   $("#tools-badge").textContent = String(state.tools.filter((t) => t.available).length);
   const ws = state.workspace || {};
   $("#workspace-body").innerHTML = `
     <div class="group-label">Available on this machine</div>
-    <div class="card-grid">${state.tools.map(toolCard).join("")}</div>
+    ${groupedTools().map(([category, tools]) => `<details class="tool-group" ${category === "git" || category === "files" ? "open" : ""}>
+      <summary><span>${esc(TOOL_GROUPS[category] || category)}</span><small>${tools.filter((tool) => tool.available).length}/${tools.length} available</small></summary>
+      <div class="card-grid">${tools.map(toolCard).join("")}</div></details>`).join("")}
     <div class="group-label">Workspace</div>
     <div class="card">
       <div class="card-head">${icon("folder")}<h3>${esc(ws.repo || (ws.configured ? "Folder workspace" : "No workspace"))}</h3></div>
@@ -1530,6 +1548,29 @@ async function refreshMcp() {
   });
 }
 
+function renderToolPermissions() {
+  $("#settings-tools").innerHTML = groupedTools().map(([category, tools]) => `
+    <details class="permission-group" ${category === "git" ? "open" : ""}>
+      <summary><span>${esc(TOOL_GROUPS[category] || category)}</span><small>${tools.length} actions</small></summary>
+      <div class="permission-actions-list">${tools.map((row) => `
+        <label class="tool-permission ${row.available ? "" : "unavailable"}">
+          <span title="${esc(row.description)}">${esc(row.id.replace(/^git_/, "").replace(/^github_/, ""))}</span>
+          <select aria-label="Permission for ${esc(row.id)}" data-tool-permission="${esc(row.id)}">
+            <option value="ALLOW">Allow</option><option value="ASK">Ask</option><option value="DENY">Deny</option>
+          </select></label>`).join("")}</div></details>`).join("");
+  $("#settings-tools").querySelectorAll("select").forEach((select) => {
+    select.value = state.tools.find((row) => row.id === select.dataset.toolPermission)?.permission || "ASK";
+    select.onchange = async () => {
+      try {
+        await api("/api/permissions", { method: "POST", body: JSON.stringify({
+          id: select.dataset.toolPermission, permission: select.value,
+        }) });
+        await refreshTools();
+      } catch (err) { $("#cfg-status").textContent = err.message; }
+    };
+  });
+}
+
 $("#mcp-transport").onchange = () => {
   const http = $("#mcp-transport").value === "http";
   $("#mcp-target").placeholder = http ? "https://server.example/mcp" : "Command, e.g. uv";
@@ -1560,21 +1601,7 @@ document.querySelectorAll(".settings-tabs button").forEach((button) => {
     if (button.dataset.tab === "harness") { refreshFleet(); refreshDrive(); }
     if (button.dataset.tab === "tools") {
       refreshMcp().catch((err) => { $("#mcp-status").textContent = err.message; });
-      $("#settings-tools").innerHTML = state.tools.map((row) =>
-        `<label class="tool-permission ${row.available ? "on" : ""}">${esc(row.id)}
-          <select data-tool-permission="${esc(row.id)}"><option>ALLOW</option><option>ASK</option><option>DENY</option></select></label>`
-      ).join("");
-      $("#settings-tools").querySelectorAll("select").forEach((select) => {
-        select.value = state.tools.find((row) => row.id === select.dataset.toolPermission)?.permission || "ASK";
-        select.onchange = async () => {
-          try {
-            await api("/api/permissions", { method: "POST", body: JSON.stringify({
-              id: select.dataset.toolPermission, permission: select.value,
-            }) });
-            await refreshTools();
-          } catch (err) { $("#cfg-status").textContent = err.message; }
-        };
-      });
+      renderToolPermissions();
     }
   };
 });
