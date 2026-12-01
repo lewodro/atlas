@@ -604,7 +604,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 return self._file(WEB / "index.html")
-            if path in {"/app.js", "/style.css", "/slash.js"}:
+            if path in {"/app.js", "/style.css", "/slash.js", "/browser.js"}:
                 return self._file(WEB / path.lstrip("/"))
             if path in {"/vendor/terminal.bundle.js", "/vendor/terminal.bundle.css"}:
                 return self._file(WEB / path.lstrip("/"))
