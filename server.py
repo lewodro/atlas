@@ -49,6 +49,7 @@ import feedback
 import goals
 import librarian
 import memory
+import mcpbridge
 import models
 import modes
 import orchestrator
@@ -628,6 +629,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/providers":
                 return self._json({"providers": providers.list_presets(),
                                    "egress": egress.ledger(20)})
+            if path == "/api/mcp":
+                return self._json({"servers": mcpbridge.servers(),
+                                   "tools": mcpbridge.catalog()})
             if path == "/api/fleet":
                 return self._json({"instances": fleet.list_instances(),
                                    "shared": str(fleet.shared_drive()),
@@ -676,7 +680,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/goal":
                 return self._json({"goal": goals.current()})
             if path == "/api/tools":
-                return self._json({"tools": registry.metadata()})
+                return self._json({"tools": [
+                    dict(tool, permission=registry.permission(tool["id"]))
+                    for tool in registry.metadata()
+                ]})
             if path == "/api/tools/activity":
                 return self._json({"activity": registry.activity(300)})
             if path == "/api/permissions":
@@ -838,13 +845,35 @@ class Handler(BaseHTTPRequestHandler):
                         "error": f"set {preset['key_env']} in .env first",
                         "install": preset["install"],
                     }, 400)
-                models.save(base_url=preset["base_url"], api_key=key)
+                available = models.list_models(preset["base_url"], key, timeout=4)
+                models.save(base_url=preset["base_url"], model=available[0] if available else "")
                 if not preset["local"]:
                     egress.approve_remote()
                 return self._json({
                     "ok": True, "provider": preset["name"],
                     "egress": preset["egress"], **models.describe(),
                 })
+
+            if path == "/api/providers/key":
+                try:
+                    variable = providers.save_key(body.get("provider", ""), body.get("api_key", ""))
+                    return self._json({"ok": True, "key_env": variable})
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
+
+            if path == "/api/mcp":
+                action = body.get("action", "connect")
+                try:
+                    if action == "remove":
+                        return self._json({"ok": mcpbridge.remove(str(body.get("name", "")))})
+                    tools = mcpbridge.connect(
+                        body.get("name", ""), body.get("transport", ""),
+                        body.get("target", ""), body.get("args", []),
+                        body.get("token", ""),
+                    )
+                    return self._json({"ok": True, "tools": tools})
+                except Exception as exc:
+                    return self._json({"error": str(exc)}, 400)
 
             if path == "/api/profiles":
                 action = body.get("action") or "switch"
@@ -908,13 +937,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": str(exc)}, 400)
                 return self._json({"ok": True, "workspace": workspace})
 
+            if path == "/api/tools/run":
+                tool_id = str(body.get("id", ""))
+                args = body.get("args", {})
+                if not isinstance(args, dict):
+                    return self._json({"error": "args must be an object"}, 400)
+                # Pressing Run is approval for this one invocation only.
+                return self._json(registry.run(tool_id, args, approved=True))
+
             if path == "/api/settings":
                 saved = models.save(
                     base_url=body.get("base_url", ""),
                     api_key=body.get("api_key", ""),
                     model=body.get("model", ""),
                 )
-                return self._json({"ok": True, **models.describe(), "saved": saved})
+                return self._json({"ok": True, **models.describe(),
+                                   "saved": {"base_url": saved["base_url"],
+                                             "model": saved["model"]}})
 
             if path == "/api/sessions/delete":
                 ids = body.get("ids")

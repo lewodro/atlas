@@ -79,6 +79,9 @@ def load() -> dict:
             value = str(saved.get(key) or "").strip()
             if value:
                 data[key] = value
+    preset = providers.for_base_url(data["base_url"])
+    if preset and not preset["local"]:
+        data["api_key"] = providers.api_key(preset)
     return data
 
 
@@ -90,9 +93,13 @@ def save(**patch: str) -> dict:
             value = str(patch[key]).strip()
             if value:
                 data[key] = value
+    preset = providers.for_base_url(data["base_url"])
+    if preset and not preset["local"]:
+        # Hosted credentials belong in .env, never in settings.json.
+        data.pop("api_key", None)
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     SETTINGS.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    return data
+    return load()
 
 
 def _get(url: str, api_key: str, timeout: float = 4.0):

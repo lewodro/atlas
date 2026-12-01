@@ -623,6 +623,22 @@ dialog#configure::backdrop { background: rgba(5, 8, 11, .74); }
 .runtime.active { border-color: var(--accent-line); }
 .runtime.active b { color: var(--accent); }
 .runtime.off { opacity: .42; }
+.provider-key-row { display: flex; align-items: end; gap: 8px; }
+.provider-key-row .field { flex: 1; margin: 0; }
+.provider-key-row button { flex: none; }
+.settings-section-head { display: flex; align-items: baseline; justify-content: space-between; }
+.settings-section-head .status-line { margin: 3px 0 0; }
+.harness-drive { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 8px; }
+.harness-drive summary { cursor: pointer; color: var(--text-muted); }
+.harness-drive summary span { color: var(--text-faint); font: 11px var(--mono); margin-left: 8px; }
+.harness-drive[open] { display: grid; gap: 10px; }
+.tool-permission { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--border-soft); border-radius: 8px; color: var(--text-muted); }
+.tool-permission select { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text); }
+.tool-run-dialog { width: min(560px, 94vw); padding: 20px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-lg); }
+.tool-run-dialog::backdrop { background: rgba(5, 8, 11, .74); }
+.tool-run-dialog .field textarea { width: 100%; margin-top: 6px; padding: 10px; background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font: 12px/1.5 var(--mono); resize: vertical; }
+.tool-run-dialog #tool-run-submit { margin-top: 10px; }
+.tool-run-dialog .tool-note { max-height: 220px; overflow: auto; white-space: pre-wrap; }
 .pull-row { display: flex; gap: 8px; }
 .pull-row input { flex: 1; min-width: 0; }
 .pull-row button {

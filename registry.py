@@ -93,6 +93,11 @@ def _ensure_custom() -> None:
         sharetools.register()
     except Exception:
         pass
+    try:
+        import mcpbridge
+        mcpbridge.register_all()
+    except Exception:
+        pass
 
 
 def register(spec: ToolSpec) -> ToolSpec:
@@ -412,7 +417,7 @@ def register_builtins() -> None:
     ))
     register(ToolSpec(
         id="terminal",
-        description="Run an allowlisted read-only command: ls, pwd, cat, tree, git status, git log, git diff, git branch. Use a space, e.g. 'git status'.",
+        description="Run an allowlisted workspace command: ls, pwd, cat, tree, Git inspection, or one Python script. No shell operators.",
         parameters={"type": "object", "properties": {
             "command": {"type": "string", "description": "e.g. ls or git status"}},
             "required": ["command"]},

@@ -216,6 +216,25 @@ Custom tools are registered through the same registry, so the CLI, API, GUI
 and model tool list all see them. Their calls are recorded in the egress ledger
 when they make an HTTP request.
 
+## MCP servers
+
+Open **Settings → Tools → MCP servers**. Give the server a short name, choose
+`stdio` or `HTTP`, then enter an executable and JSON argument list or a
+Streamable HTTP endpoint. **Connect & discover tools** performs an MCP
+handshake and adds the returned tool schemas to Atlas's tool registry. The
+tools then appear in the Tools workspace and can be called by the model.
+
+For example, a local stdio server can use command `uv` with arguments
+`["run", "path/to/server.py"]`. Stdio processes inherit Atlas's environment,
+including keys from the ignored `.env`. Atlas stores server definitions and
+discovered tool schemas in ignored `data/mcp_servers.json` and
+`data/mcp_tools.json`. Removing a server also removes its registered tools.
+For an HTTP server that needs bearer authentication, enter its token in the
+optional field; Atlas stores it in ignored `.env` as
+`ATLAS_MCP_<SERVER_NAME>_TOKEN` and never includes it in tool metadata.
+The current client supports MCP tools over stdio and Streamable HTTP; it does
+not surface MCP resources or prompts.
+
 ## Multi-agent harness, shared drive and frontier bridge
 
 Start several Atlas instances from the CLI or the web UI's **Harness** tab.
@@ -246,6 +265,10 @@ The bridge (`atlas bridge "question"`) works in two explicit stages:
    missing information, instructions);
 2. the frontier API answers that brief, with the call recorded in the egress
    ledger.
+
+The local brief writer and code bridge load `frontier-prompt`, a skill that
+keeps the original goal, constraints, output format and checkable success
+condition in the handoff. It is also selectable from the Skills workspace.
 
 Nothing is sent to a frontier API unless all three `ATLAS_FRONTIER_*` settings
 are present. Frontier output is always labelled with its model and endpoint.
