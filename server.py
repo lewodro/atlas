@@ -708,6 +708,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"activity": registry.activity(300)})
             if path == "/api/permissions":
                 return self._json({
+                    "mode": registry.mode(),
                     "tools": {t["id"]: t["permission"] for t in registry.metadata()}
                 })
             if path == "/api/skills":
@@ -1084,6 +1085,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/hf/cancel":
                 try:
                     return self._json(hfdownloads.cancel(str(body.get("id", ""))))
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
+            if path == "/api/permissions/mode":
+                try:
+                    return self._json({"mode": registry.set_mode(str(body.get("mode", "")))})
                 except ValueError as exc:
                     return self._json({"error": str(exc)}, 400)
 

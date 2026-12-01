@@ -86,6 +86,21 @@ class Registry(unittest.TestCase):
                 self.assertIn("denied", denied["error"])
                 self.assertTrue((root / "activity.jsonl").exists())
 
+    def test_workspace_permission_modes_are_isolated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(registry, "PERMISSIONS_FILE", Path(folder) / "permissions.json"), \
+                 patch.object(registry.profiles, "active", return_value="user"), \
+                 patch.object(registry.workspaces, "is_primary", return_value=False), \
+                 patch.object(registry.workspaces, "active", return_value={"id": "alpha"}) as active:
+                registry.set_mode("trusted")
+                self.assertEqual(registry.permission("git", {"action": "init"}), "ALLOW")
+                registry.set_permission("web_fetch", "DENY")
+                self.assertEqual(registry.permission("web_fetch"), "DENY")
+                active.return_value = {"id": "beta"}
+                self.assertEqual(registry.mode(), "balanced")
+                self.assertEqual(registry.permission("git", {"action": "init"}), "ASK")
+                self.assertEqual(registry.permission("web_fetch"), "ALLOW")
+
 
 class Skills(unittest.TestCase):
     def setUp(self):

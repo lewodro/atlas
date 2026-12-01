@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 import config
+import profiles
+import workspaces
 import fstools
 import githubtools
 import gittools
@@ -126,14 +128,44 @@ def _permissions() -> dict:
     return {}
 
 
+def _scope_key() -> str:
+    return f"{profiles.active()}:{workspaces.active()['id']}"
+
+
+def _scope(data: dict) -> dict:
+    return data.get("scopes", {}).get(_scope_key(), {})
+
+
+def mode() -> str:
+    return _scope(_permissions()).get("mode", "balanced")
+
+
+def set_mode(value: str) -> str:
+    if value not in {"approval", "balanced", "trusted"}:
+        raise ValueError("unknown permission mode")
+    data = _permissions()
+    data.setdefault("scopes", {}).setdefault(_scope_key(), {})["mode"] = value
+    PERMISSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PERMISSIONS_FILE.write_text(json.dumps(data, indent=2) + "\n")
+    return value
+
+
 def permission(tool_id: str, args: dict | None = None) -> str:
     _ensure_custom()
-    override = _permissions().get(tool_id)
+    data = _permissions()
+    override = _scope(data).get("tools", {}).get(tool_id)
+    if override not in LEVELS and workspaces.is_primary():
+        override = data.get(tool_id)  # migrate old machine-wide choices only in the original workspace
     if override in LEVELS:
         return override
     spec = _SPECS.get(tool_id)
     if not spec:
         return "DENY"
+    policy_mode = mode()
+    if policy_mode == "approval":
+        return "ASK"
+    if policy_mode == "trusted":
+        return "ALLOW"
     level = spec.permission(args or {}) if callable(spec.permission) else spec.permission
     return level if level in LEVELS else "DENY"
 
@@ -144,7 +176,7 @@ def set_permission(tool_id: str, level: str) -> str:
     if tool_id not in _SPECS:
         raise ValueError(f"unknown tool {tool_id}")
     data = _permissions()
-    data[tool_id] = level
+    data.setdefault("scopes", {}).setdefault(_scope_key(), {}).setdefault("tools", {})[tool_id] = level
     PERMISSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
     PERMISSIONS_FILE.write_text(json.dumps(data, indent=2) + "\n")
     return level
