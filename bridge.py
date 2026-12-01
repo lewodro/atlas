@@ -17,11 +17,13 @@ import re
 import config
 import frontierpolicy
 import llm
+import skills
 
 BRIEF_SYSTEM = """Return JSON ONLY:
 {"goal":"the user's actual request","what_matters":["key constraints"],
  "missing":"what the answer must establish","instructions":"how a strong model should answer"}
-Use at most 6 words per item. Never answer the question here."""
+Keep concrete names, constraints and requested output format. Never answer the
+question here or invent context."""
 
 ANSWER_SYSTEM = """Answer the user's goal using the local model's brief.
 Keep the original question authoritative. Be direct, structured and cite real
@@ -30,8 +32,10 @@ sources only if they are in the brief. Never invent a source or a number."""
 
 def _brief(question: str, model: str | None) -> dict:
     try:
+        skill = skills.load_skill("frontier-prompt")
+        system = BRIEF_SYSTEM + ("\n\n" + skill["body"] if skill and skill["enabled"] else "")
         reply = llm.chat(
-            [{"role": "system", "content": BRIEF_SYSTEM},
+            [{"role": "system", "content": system},
              {"role": "user", "content": question}],
             None, tier="local", model=model, temperature=0, timeout=25,
             max_tokens=300, response_format={"type": "json_object"},

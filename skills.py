@@ -109,6 +109,9 @@ def select_skill(text: str) -> str | None:
     ):
         return "web-research"
     lowered = text.lower()
+    if "prompt" in lowered and any(word in lowered for word in ("frontier", "hosted", "api model")):
+        if any(s["id"] == "frontier-prompt" and s["enabled"] for s in list_skills()):
+            return "frontier-prompt"
     if any(word in lowered for word in (
         "study", "notes", "note taking", "summarize", "summary", "explain",
         "graph", "function", "formula", "learn", "revision", "exam",

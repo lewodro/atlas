@@ -17,13 +17,14 @@ import config
 import fstools
 import frontierpolicy
 import llm
+import skills
 import termtools
 
 SPEC_SYSTEM = """Return JSON ONLY:
 {"goal":"concrete deliverable","language":"python|js|md|other",
  "files":["relative/path.ext"],"constraints":["short bullets"],
  "verify":"what command or check proves it works"}
-No code here. Max 12 words per item."""
+No code here. Preserve requested file names, constraints and verification."""
 
 CODE_SYSTEM = """Write the implementation now. Return JSON ONLY:
 {"files":[{"path":"relative/path.ext","content":"complete file text"}],
@@ -38,8 +39,10 @@ Rules:
 
 def _spec(request: str, model: str | None) -> dict:
     try:
+        skill = skills.load_skill("frontier-prompt")
+        system = SPEC_SYSTEM + ("\n\n" + skill["body"] if skill and skill["enabled"] else "")
         reply = llm.chat(
-            [{"role": "system", "content": SPEC_SYSTEM},
+            [{"role": "system", "content": system},
              {"role": "user", "content": request}],
             None, tier="local", model=model, temperature=0, timeout=25,
             max_tokens=350, response_format={"type": "json_object"},

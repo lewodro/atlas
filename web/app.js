@@ -751,18 +751,9 @@ async function exportMemories() {
 
 /* --------------------------------------------------------------- tools */
 
-const FUTURE_TOOLS = [
-  { icon: "terminal", name: "Terminal", desc: "Sandboxed shell. Not implemented." },
-  { icon: "git", name: "GitHub", desc: "Remote issues and pull requests. Local Git is already available." },
-  { icon: "image", name: "Image generation", desc: "Create and edit images locally. Not implemented." },
-  { icon: "code", name: "Code execution", desc: "Run generated code in a sandbox. Not implemented." },
-  { icon: "database", name: "Last Seat MCP", desc: "Project tool server. Not implemented." },
-  { icon: "plug", name: "Other MCP servers", desc: "Register external providers. Not implemented." },
-];
-
 const CATEGORY_ICON = {
   web: "globe", filesystem: "folder", git: "git", terminal: "terminal",
-  skills: "spark", memory: "memory", general: "plug",
+  skills: "spark", memory: "memory", general: "plug", image: "image", github: "git", mcp: "plug",
 };
 
 async function refreshTools() {
@@ -803,8 +794,9 @@ function toolCard(t) {
     <p>${esc(t.description)}</p>
     <span class="pill ${t.available ? "" : "quiet"}">${t.available ? "Available" : "Not configured"}</span>
     <span class="pill quiet">${esc(t.permission)}</span>
-    <div class="card-foot"><button class="text-btn" data-configure="${esc(t.id)}" ${configurable ? "" : "disabled"}>
-      ${configurable ? "Configure" : "In use"}</button></div>
+    <div class="card-foot"><button class="text-btn" data-run-tool="${esc(t.id)}" ${t.available ? "" : "disabled"}>Run</button>
+      <button class="text-btn" data-configure="${esc(t.id)}">
+      ${configurable ? "Configure" : "Permissions"}</button></div>
   </article>`;
 }
 
@@ -822,17 +814,37 @@ function renderTools() {
         ? `${esc(ws.branch || "detached")} · ${ws.dirty ? "dirty" : "clean"} · ${ws.changed} changed`
         : "not a Git repository"}</span>
     </div>
-    <div class="group-label">Coming next — not implemented</div>
-    <div class="card-grid">${FUTURE_TOOLS.map((t) => `
-      <article class="card">
-        <div class="card-head">${icon(t.icon)}<h3>${esc(t.name)}</h3></div>
-        <p>${esc(t.desc)}</p><span class="pill quiet">Not configured</span>
-      </article>`).join("")}</div>`;
+    `;
 
   $("#workspace-body").querySelectorAll("[data-configure]").forEach((button) => {
     if (button.dataset.configure) button.onclick = () => configureTool(button.dataset.configure);
   });
+  $("#workspace-body").querySelectorAll("[data-run-tool]").forEach((button) => {
+    button.onclick = () => {
+      const tool = state.tools.find((row) => row.id === button.dataset.runTool);
+      if (!tool) return;
+      $("#tool-run-name").textContent = tool.id;
+      $("#tool-run-args").value = JSON.stringify(
+        Object.fromEntries(Object.keys(tool.schema?.properties || {}).map((key) => [key, ""])), null, 2);
+      $("#tool-run-result").textContent = "";
+      $("#tool-run-dialog").showModal();
+    };
+  });
 }
+
+$("#tool-run-close").onclick = () => $("#tool-run-dialog").close();
+$("#tool-run-submit").onclick = async () => {
+  const result = $("#tool-run-result");
+  result.textContent = "Running…";
+  try {
+    const args = JSON.parse($("#tool-run-args").value);
+    const response = await api("/api/tools/run", { method: "POST", body: JSON.stringify({
+      id: $("#tool-run-name").textContent, args,
+    }) });
+    result.textContent = response.ok ? String(response.data || "Done") : String(response.error || "Tool failed");
+    refreshTools();
+  } catch (err) { result.textContent = err.message; }
+};
 
 /* -------------------------------------------------------------- skills */
 
@@ -1200,6 +1212,14 @@ async function refreshFleet() {
       `<option value="${esc(p.id)}">${esc(p.name)} (${p.local ? "local" : "api"})</option>`
     ).join("");
   }
+  const updateProviderHint = () => {
+    const provider = (data.providers || []).find((p) => p.id === select.value);
+    $("#harness-provider-hint").textContent = provider?.local
+      ? "Local runtime must be running before this agent starts."
+      : provider?.has_key ? `${provider.name} key ready` : `Add a ${provider?.name || "provider"} key in Models first.`;
+  };
+  select.onchange = updateProviderHint;
+  updateProviderHint();
   $("#harness-instances").innerHTML = (data.instances || []).map((row) => `
     <div class="runtime-row">
       <b>${esc(row.label)}</b>
@@ -1267,17 +1287,85 @@ function selectSettingsTab(name) {
   $("#cfg-save").hidden = name !== "models";
 }
 
+async function refreshMcp() {
+  const data = await api("/api/mcp");
+  $("#mcp-list").innerHTML = Object.entries(data.servers || {}).map(([name, server]) => `
+    <div class="runtime-row"><b>${esc(name)}</b>
+      <small>${esc(server.transport)} · ${(data.tools?.[name] || []).length} tools</small>
+      <button type="button" data-mcp-remove="${esc(name)}">Remove</button></div>`).join("")
+      || "<p class='status-line'>No MCP servers connected.</p>";
+  $("#mcp-list").querySelectorAll("[data-mcp-remove]").forEach((button) => {
+    button.onclick = async () => {
+      await api("/api/mcp", { method: "POST", body: JSON.stringify({
+        action: "remove", name: button.dataset.mcpRemove,
+      }) });
+      await refreshMcp();
+      await refreshTools();
+    };
+  });
+}
+
+$("#mcp-transport").onchange = () => {
+  const http = $("#mcp-transport").value === "http";
+  $("#mcp-target").placeholder = http ? "https://server.example/mcp" : "Command, e.g. uv";
+  $("#mcp-args").hidden = http;
+  $("#mcp-token").hidden = !http;
+};
+$("#mcp-connect").onclick = async () => {
+  const status = $("#mcp-status"), button = $("#mcp-connect");
+  status.textContent = "Connecting…";
+  button.disabled = true;
+  try {
+    const args = $("#mcp-transport").value === "http" ? [] : JSON.parse($("#mcp-args").value || "[]");
+    const response = await api("/api/mcp", { method: "POST", body: JSON.stringify({
+      name: $("#mcp-name").value.trim(), transport: $("#mcp-transport").value,
+      target: $("#mcp-target").value.trim(), args, token: $("#mcp-token").value,
+    }) });
+    $("#mcp-token").value = "";
+    status.textContent = `Connected · ${response.tools.length} tools discovered`;
+    await refreshMcp();
+    await refreshTools();
+  } catch (err) { status.textContent = err.message; }
+  finally { button.disabled = false; }
+};
+
 document.querySelectorAll(".settings-tabs button").forEach((button) => {
   button.onclick = () => {
     selectSettingsTab(button.dataset.tab);
     if (button.dataset.tab === "harness") { refreshFleet(); refreshDrive(); }
     if (button.dataset.tab === "tools") {
+      refreshMcp().catch((err) => { $("#mcp-status").textContent = err.message; });
       $("#settings-tools").innerHTML = state.tools.map((row) =>
-        `<span class="${row.available ? "on" : ""}">${esc(row.id)} · ${esc(row.permission)}</span>`
+        `<label class="tool-permission ${row.available ? "on" : ""}">${esc(row.id)}
+          <select data-tool-permission="${esc(row.id)}"><option>ALLOW</option><option>ASK</option><option>DENY</option></select></label>`
       ).join("");
+      $("#settings-tools").querySelectorAll("select").forEach((select) => {
+        select.value = state.tools.find((row) => row.id === select.dataset.toolPermission)?.permission || "ASK";
+        select.onchange = async () => {
+          try {
+            await api("/api/permissions", { method: "POST", body: JSON.stringify({
+              id: select.dataset.toolPermission, permission: select.value,
+            }) });
+            await refreshTools();
+          } catch (err) { $("#cfg-status").textContent = err.message; }
+        };
+      });
     }
   };
 });
+
+$("#tools-allow-all").onclick = async () => {
+  const button = $("#tools-allow-all");
+  button.disabled = true;
+  try {
+    for (const row of state.tools.filter((tool) => tool.available)) {
+      await api("/api/permissions", { method: "POST", body: JSON.stringify({ id: row.id, permission: "ALLOW" }) });
+    }
+    await refreshTools();
+    document.querySelector('.settings-tabs button[data-tab="tools"]').click();
+  } catch (err) { $("#cfg-status").textContent = err.message; }
+  finally { button.disabled = false; }
+};
 
 $("#settings-open-memory").onclick = () => { dlg.close(); setView("memory"); };
 $("#usage-toggle").onclick = () => toggleUsagePanel();
@@ -1318,29 +1406,52 @@ async function renderProviders() {
     <button type="button" class="runtime ${p.has_key ? "" : "off"}" data-provider="${esc(p.id)}">
       <b>${esc(p.name)}</b><small>${p.has_key ? "key ready" : "key needed"}</small>
     </button>`).join("");
+  const connect = async (provider) => {
+    const status = $("#cfg-provider-status");
+    status.textContent = "Connecting…";
+    const r = await api("/api/providers/select", {
+      method: "POST", body: JSON.stringify({ provider }),
+    });
+    if (r.error) throw new Error(r.error);
+    $("#cfg-url").value = r.base_url || "";
+    $("#cfg-key").value = "";
+    $("#cfg-model").value = r.model || "";
+    status.textContent = `${r.provider} connected · ${r.egress || ""}`;
+    await refreshModels();
+    await renderProviders();
+  };
   $("#cfg-providers").querySelectorAll("button").forEach((button) => {
     button.onclick = async () => {
       const status = $("#cfg-provider-status");
-      status.textContent = "Connecting…";
+      const provider = hosted.find((p) => p.id === button.dataset.provider);
+      if (!provider?.has_key) {
+        $("#cfg-provider-key-row").hidden = false;
+        $("#cfg-provider-key-label").textContent = `${provider.name} API key`;
+        $("#cfg-provider-key-save").dataset.provider = provider.id;
+        $("#cfg-provider-key").value = "";
+        $("#cfg-provider-key").focus();
+        status.textContent = `Saved to .env as ${provider.key_env}. ${provider.install}`;
+        return;
+      }
       try {
-        const r = await api("/api/providers/select", {
-          method: "POST",
-          body: JSON.stringify({ provider: button.dataset.provider }),
-        });
-        if (r.error) {
-          status.textContent = `${r.error}. ${r.install || ""}`;
-          return;
-        }
-        $("#cfg-url").value = r.base_url || "";
-        $("#cfg-key").value = "";
-        $("#cfg-model").value = (r.models || [])[0] || "";
-        status.textContent = `${r.provider} connected · ${r.egress || ""}`;
-        await refreshModels();
+        await connect(provider.id);
       } catch (err) {
         status.textContent = err.message;
       }
     };
   });
+  $("#cfg-provider-key-save").onclick = async () => {
+    const status = $("#cfg-provider-status");
+    try {
+      await api("/api/providers/key", { method: "POST", body: JSON.stringify({
+        provider: $("#cfg-provider-key-save").dataset.provider,
+        api_key: $("#cfg-provider-key").value,
+      }) });
+      $("#cfg-provider-key").value = "";
+      $("#cfg-provider-key-row").hidden = true;
+      await connect($("#cfg-provider-key-save").dataset.provider);
+    } catch (err) { status.textContent = err.message; }
+  };
 }
 
 async function openSettings() {
@@ -1403,11 +1514,17 @@ $("#config-form").onsubmit = async (e) => {
   e.preventDefault();
   $("#cfg-status").textContent = "Saving…";
   try {
+    const url = $("#cfg-url").value.trim();
+    const provider = (await api("/api/providers")).providers.find((p) => p.base_url === url && !p.local);
+    const key = $("#cfg-key").value.trim();
+    if (provider && key) {
+      await api("/api/providers/key", { method: "POST", body: JSON.stringify({ provider: provider.id, api_key: key }) });
+    }
     await api("/api/settings", {
       method: "POST",
       body: JSON.stringify({
-        base_url: $("#cfg-url").value.trim(),
-        api_key: $("#cfg-key").value.trim(),
+        base_url: url,
+        api_key: provider ? "" : key,
         model: $("#cfg-model").value.trim(),
       }),
     });

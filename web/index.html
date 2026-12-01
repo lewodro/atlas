@@ -230,8 +230,14 @@
         <div class="field-label">Detected runtimes</div>
         <div id="cfg-runtimes" class="runtimes"></div>
 
-        <div class="field-label spaced">Hosted providers (keys read from .env)</div>
+        <div class="field-label spaced">Hosted providers</div>
         <div id="cfg-providers" class="runtimes"></div>
+        <div class="provider-key-row" id="cfg-provider-key-row" hidden>
+          <label class="field"><span class="field-label" id="cfg-provider-key-label">API key</span>
+            <input id="cfg-provider-key" type="password" autocomplete="off" placeholder="Paste provider key" spellcheck="false" />
+          </label>
+          <button type="button" id="cfg-provider-key-save">Save key & connect</button>
+        </div>
         <p class="status-line" id="cfg-provider-status"></p>
 
         <label class="field"><span class="field-label">Endpoint</span>
@@ -252,9 +258,9 @@
       </section>
 
       <section class="settings-panel" data-panel="harness" hidden>
-        <div class="field-label">Shared drive</div>
-        <p class="status-line" id="harness-shared"></p>
+        <div class="settings-section-head"><div><div class="field-label">Agents</div><p class="status-line">Run local and hosted models side by side.</p></div></div>
         <div id="harness-instances"></div>
+        <div class="field-label spaced">Add an agent</div>
         <div class="pull-row">
           <input id="harness-label" placeholder="agent label" spellcheck="false" />
           <input id="harness-workspace" placeholder="/path/to/workspace" spellcheck="false" />
@@ -264,26 +270,42 @@
           <input id="harness-model" placeholder="model id (optional)" spellcheck="false" />
           <button type="button" id="harness-create">Create</button>
         </div>
+        <p class="status-line" id="harness-provider-hint"></p>
+        <div class="field-label spaced">Run together</div>
         <div class="pull-row">
           <input id="harness-goal" placeholder="Goal for all running agents" spellcheck="false" />
           <button type="button" id="harness-run">Orchestrate</button>
           <button type="button" id="harness-tournament">Tournament</button>
         </div>
-        <div class="field-label spaced">United drive</div>
-        <div id="harness-drive"></div>
-        <div class="pull-row">
-          <input id="drive-path" placeholder="notes.md" spellcheck="false" />
-          <input id="drive-content" placeholder="text to write" spellcheck="false" />
-          <button type="button" id="drive-write">Write</button>
-        </div>
-        <pre id="drive-view" class="tool-note"></pre>
         <p class="status-line" id="harness-status"></p>
         <pre id="harness-result" class="tool-note"></pre>
+        <details class="harness-drive"><summary>Shared drive <span id="harness-shared"></span></summary>
+          <div id="harness-drive"></div>
+          <div class="pull-row">
+            <input id="drive-path" placeholder="notes.md" spellcheck="false" />
+            <input id="drive-content" placeholder="text to write" spellcheck="false" />
+            <button type="button" id="drive-write">Write</button>
+          </div>
+          <pre id="drive-view" class="tool-note"></pre>
+        </details>
       </section>
 
       <section class="settings-panel" data-panel="tools" hidden>
-        <p class="panel-copy">Tools are capabilities Atlas can use. Most are UI-ready but not implemented yet.</p>
+        <p class="panel-copy">Choose which registered tools Atlas may run automatically.</p>
+        <button type="button" id="tools-allow-all">Allow available tools</button>
         <div id="settings-tools" class="settings-list"></div>
+        <div class="field-label spaced">MCP servers</div>
+        <p class="panel-copy">Connect a stdio command or Streamable HTTP endpoint. Its tools appear in the Tools workspace.</p>
+        <div id="mcp-list"></div>
+        <div class="pull-row">
+          <input id="mcp-name" placeholder="Server name" spellcheck="false" />
+          <select id="mcp-transport"><option value="stdio">stdio</option><option value="http">HTTP</option></select>
+        </div>
+        <input id="mcp-target" placeholder="Command, e.g. uv" spellcheck="false" />
+        <input id="mcp-args" placeholder='Arguments as JSON, e.g. ["run", "server.py"]' spellcheck="false" />
+        <input id="mcp-token" type="password" autocomplete="off" placeholder="Bearer token (optional; saved in .env)" spellcheck="false" hidden />
+        <button type="button" id="mcp-connect">Connect & discover tools</button>
+        <p class="status-line" id="mcp-status"></p>
       </section>
 
       <section class="settings-panel" data-panel="memory" hidden>
@@ -297,6 +319,15 @@
       </menu>
     </form>
   </div>
+</dialog>
+
+<dialog id="tool-run-dialog" class="tool-run-dialog">
+  <div class="dialog-head"><div><h2 id="tool-run-name">Tool</h2><p>Run a registered tool in the current workspace.</p></div>
+    <button type="button" class="icon-btn" id="tool-run-close"><svg><use href="#i-close"/></svg></button></div>
+  <label class="field"><span class="field-label">Arguments (JSON)</span>
+    <textarea id="tool-run-args" spellcheck="false" rows="8">{}</textarea></label>
+  <button type="button" id="tool-run-submit">Run tool</button>
+  <pre id="tool-run-result" class="tool-note"></pre>
 </dialog>
 
 <script src="/slash.js"></script>

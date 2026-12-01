@@ -15,8 +15,11 @@ paid options. Nothing here is enabled by default.
 from __future__ import annotations
 
 import os
+import re
+import tempfile
+from pathlib import Path
 
-from config import ROOT_DATA  # noqa: F401  (kept for a stable import surface)
+from config import ROOT, ROOT_DATA  # noqa: F401  (kept for a stable import surface)
 
 # ease: lower is easier to connect for a new user.
 PRESETS: dict[str, dict] = {
@@ -98,6 +101,49 @@ def get(name: str) -> dict | None:
 def api_key(preset: dict) -> str:
     variable = preset.get("key_env") or ""
     return os.getenv(variable, "").strip() if variable else "ollama"
+
+
+def save_key(name: str, key: str) -> str:
+    """Save a hosted provider key in the ignored .env and current process."""
+    preset = get(name)
+    if not preset or preset["local"]:
+        raise ValueError("choose a hosted provider")
+    return save_secret(preset["key_env"], key)
+
+
+def save_secret(variable: str, key: str) -> str:
+    """Save a named secret without exposing it in settings JSON or API output."""
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]{2,80}", variable):
+        raise ValueError("invalid environment variable name")
+    key = str(key or "").strip()
+    if not key or any(char.isspace() or char in "\x00\"'" for char in key):
+        raise ValueError("enter a valid API key")
+    env_file = ROOT / ".env"
+    lines = env_file.read_text(encoding="utf-8").splitlines() if env_file.exists() else []
+    assignment = f"{variable}={key}"
+    pattern = re.compile(rf"^\s*(?:export\s+)?{re.escape(variable)}\s*=")
+    updated = False
+    output = []
+    for line in lines:
+        if pattern.match(line):
+            if not updated:
+                output.append(assignment)
+                updated = True
+        else:
+            output.append(line)
+    if not updated:
+        output.append(assignment)
+    fd, temporary = tempfile.mkstemp(prefix=".env.", dir=ROOT)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(output) + "\n")
+        os.replace(temporary, env_file)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    os.environ[variable] = key
+    return variable
 
 
 def list_presets() -> list[dict]:

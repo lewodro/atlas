@@ -13,7 +13,7 @@ Use this for repository or coding work. Git here is local only.
 2. Call `git_diff` when the user asks what changed.
 3. Call `git_log` for recent history or context.
 4. Always call both `git_status` and `git_diff` before answering about changes.
-5. Propose the smallest change. Ask before any write; writes require approval.
-6. Never push, reset, rebase, force or run shell commands.
+5. Make the smallest requested change with the available workspace tools. Follow each tool's configured permission.
+6. Never push, reset, rebase or force unless a registered tool explicitly supports that action.
 
 Separate observation from interpretation. Quote file names and commit subjects.

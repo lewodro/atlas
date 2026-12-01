@@ -15,9 +15,25 @@ sys.path.insert(0, str(ROOT))
 import customtools  # noqa: E402
 import egress  # noqa: E402
 import providers  # noqa: E402
+import models  # noqa: E402
+import registry  # noqa: E402
 
 
 class Providers(unittest.TestCase):
+    def test_save_key_uses_ignored_env_and_active_provider(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text("OTHER=kept\nOPENROUTER_API_KEY=old\n")
+            with patch.object(providers, "ROOT", root), \
+                 patch.object(models, "SETTINGS", root / "settings.json"), \
+                 patch.dict("os.environ", {"OPENROUTER_API_KEY": "old"}):
+                self.assertEqual(providers.save_key("openrouter", "new-key"), "OPENROUTER_API_KEY")
+                self.assertEqual((root / ".env").read_text().count("OPENROUTER_API_KEY="), 1)
+                self.assertIn("OTHER=kept", (root / ".env").read_text())
+                models.save(base_url="https://openrouter.ai/api/v1")
+                self.assertEqual(models.load()["api_key"], "new-key")
+                self.assertNotIn("new-key", (root / "settings.json").read_text())
+
     def test_presets(self):
         self.assertTrue(providers.is_local("http://127.0.0.1:11434/v1"))
         self.assertFalse(providers.is_local("https://openrouter.ai/api/v1"))
@@ -27,6 +43,12 @@ class Providers(unittest.TestCase):
         ids = [row["id"] for row in providers.list_presets()]
         self.assertEqual(ids[:4], ["ollama", "lmstudio", "llamacpp", "vllm"])
         self.assertIn("openrouter", ids)
+
+    def test_saved_tool_permission_is_effective(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(registry, "PERMISSIONS_FILE", Path(tmp) / "permissions.json"):
+                registry.set_permission("terminal", "ALLOW")
+                self.assertEqual(registry.permission("terminal"), "ALLOW")
 
     def test_remote_guard_and_approval(self):
         with tempfile.TemporaryDirectory() as tmp:
