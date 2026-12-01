@@ -1,0 +1,74 @@
+const { app, BrowserWindow, session } = require('electron');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+
+const ATLAS_URL = 'http://127.0.0.1:7777';
+let server;
+function safeRemote(raw) {
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  } catch { return false; }
+}
+async function waitForAtlas() {
+  for (let i = 0; i < 60; i++) {
+    try { if ((await fetch(ATLAS_URL)).ok) return; } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error('Atlas server did not start');
+}
+
+app.whenReady().then(async () => {
+  app.on('web-contents-created', (_event, contents) => {
+    if (contents.getType() === 'webview') {
+      contents.setWindowOpenHandler(({ url }) => {
+        if (safeRemote(url)) contents.loadURL(url);
+        return { action: 'deny' };
+      });
+      contents.on('will-navigate', (event, url) => {
+        if (!safeRemote(url)) event.preventDefault();
+      });
+    }
+  });
+  const browserSession = session.fromPartition('persist:atlas-browser');
+  browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  browserSession.webRequest.onBeforeRequest((details, callback) => {
+    callback({ cancel: !safeRemote(details.url) && !/^(blob:|data:)/.test(details.url) });
+  });
+  const window = new BrowserWindow({ width: 1440, height: 920, minWidth: 900, minHeight: 600,
+    backgroundColor: '#050607', webPreferences: {
+      nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: true,
+    },
+  });
+  window.webContents.on('will-attach-webview', (event, preferences, params) => {
+    if (!safeRemote(params.src) || params.partition !== 'persist:atlas-browser') {
+      event.preventDefault(); return;
+    }
+    preferences.nodeIntegration = false;
+    preferences.contextIsolation = true;
+    preferences.sandbox = true;
+    delete preferences.preload;
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const command = process.env.ATLAS_PYTHON || 'uv';
+  const args = command === 'uv' ? ['run', 'python', 'server.py', '--port', '7777']
+    : ['server.py', '--port', '7777'];
+  server = spawn(command, args, { cwd: path.resolve(__dirname, '..'), stdio: 'ignore' });
+  try { await waitForAtlas(); await window.loadURL(ATLAS_URL); }
+  catch (error) { console.error(error); app.quit(); }
+  if (process.env.ATLAS_BROWSER_SMOKE === '1') {
+    await window.webContents.executeJavaScript("document.querySelector('[data-view=browser]').click()");
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    const guests = require('electron').webContents.getAllWebContents()
+      .filter((contents) => contents.getType() === 'webview');
+    console.log(JSON.stringify({ browserTabs: guests.length,
+      pages: guests.map((contents) => ({ url: contents.getURL(), title: contents.getTitle(),
+        loading: contents.isLoading() })) }));
+    app.quit();
+  }
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(ATLAS_URL + '/')) event.preventDefault();
+  });
+});
+app.on('before-quit', () => { if (server && server.exitCode === null) server.kill('SIGTERM'); });
+app.on('window-all-closed', () => app.quit());

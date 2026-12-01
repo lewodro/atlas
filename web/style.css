@@ -135,6 +135,19 @@ body.terminal-open #app { height: calc(100vh - var(--terminal-height, 300px)); }
 .terminal-screen { flex: 1; min-height: 0; padding: 7px; overflow: hidden; }
 .terminal-instance { width: 100%; height: 100%; }
 .terminal-status { height: 20px; flex: none; padding: 0 8px; border-top: 1px solid var(--border); color: var(--text-faint); font: 10px/20px var(--mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.browser-root { display: flex; flex-direction: column; height: calc(100% - 110px); min-height: 350px; overflow: hidden; border-top: 1px solid var(--border-soft); }
+.browser-toolbar, .browser-controls { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border-soft); }
+.browser-tabs { display: flex; flex: 1; min-width: 0; gap: 4px; overflow: auto; }
+.browser-tabs button { display: flex; gap: 8px; align-items: center; max-width: 200px; min-width: 0; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.browser-tabs button.active { background: var(--surface-active); color: var(--text); }
+.browser-tabs button span { font-size: 16px; color: var(--text-faint); }
+.browser-toolbar > button, .browser-controls button { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--surface); color: var(--text-muted); padding: 5px 9px; }
+.browser-controls input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--input-bg); color: var(--text); font: 12px var(--mono); }
+.browser-status { min-height: 18px; padding: 3px 10px; color: var(--text-faint); font: 10px var(--mono); }
+.browser-pages { flex: 1; min-height: 0; position: relative; }
+.browser-webview { width: 100%; height: 100%; }
+.browser-unavailable { margin: auto; max-width: 370px; text-align: center; color: var(--text-muted); }
+.browser-unavailable h3 { color: var(--text); }
 @media (max-width: 760px) { .terminal-panel { left: 0; } }
 #app.collapsed { --sidebar: 70px; }
 #app.collapsed .brand-name,

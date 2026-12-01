@@ -194,6 +194,7 @@ function setView(name) {
 
   const titles = {
     files: ["Files", "Browse and edit files in the selected workspace."],
+    browser: ["Browser", "Browse HTTPS sites in the desktop app."],
     tools: ["Tools", "Capabilities available to Atlas on this machine."],
     skills: ["Skills", "Instruction workflows Atlas loads only when needed."],
     artifacts: ["Artifacts", "Files and outputs Atlas creates or works on."],
@@ -204,6 +205,9 @@ function setView(name) {
     $("#workspace-title").textContent = titles[name][0];
     $("#workspace-subtitle").textContent = titles[name][1];
   }
+  $("#workspace-body").hidden = name === "browser";
+  $("#browser-root").hidden = name !== "browser";
+  if (name === "browser") window.atlasBrowser?.show();
   $("#view-path-name").textContent = name;
   $("#view-status").textContent = viewStatus(name);
   $("#memory-controls").hidden = name !== "memory";

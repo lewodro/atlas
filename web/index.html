@@ -68,6 +68,7 @@
 
     <nav class="primary-nav" aria-label="workspace">
       <button class="nav-item" data-view="files"><svg><use href="#i-folder"/></svg><span>Files</span></button>
+      <button class="nav-item" data-view="browser"><svg><use href="#i-globe"/></svg><span>Browser</span></button>
       <button class="nav-item" data-view="tools"><svg><use href="#i-tools"/></svg><span>Tools</span><em id="tools-badge">6</em></button>
       <button class="nav-item" data-view="skills"><svg><use href="#i-spark"/></svg><span>Skills</span></button>
       <button class="nav-item" data-view="artifacts"><svg><use href="#i-artifacts"/></svg><span>Artifacts</span></button>
@@ -189,6 +190,7 @@
         </div>
       </div>
       <div id="workspace-body"></div>
+      <div id="browser-root" class="browser-root" hidden></div>
     </section>
   </main>
 </div>
@@ -349,6 +351,7 @@
 
 <script src="/slash.js"></script>
 <script src="/app.js"></script>
+<script src="/browser.js"></script>
 <script src="/vendor/terminal.bundle.js"></script>
 </body>
 </html>
