@@ -62,6 +62,7 @@ import sharetools
 import skills
 import toolcalls
 import workspace
+import workspaces
 from config import FRONTIER_READY, MODEL, WHERE
 from llm import stream_chat
 from main import build_system, tool_definitions
@@ -698,6 +699,9 @@ class Handler(BaseHTTPRequestHandler):
                                   200 if item else 404)
             if path == "/api/workspace":
                 return self._json(workspace.context())
+            if path == "/api/workspaces":
+                return self._json({"active": workspaces.active(),
+                                   "workspaces": workspaces.list_workspaces()})
             if path == "/api/artifacts":
                 return self._json({"artifacts": artifacts.list_all()})
             if path.startswith("/api/artifacts/"):
@@ -936,6 +940,25 @@ class Handler(BaseHTTPRequestHandler):
                 except fstools.ToolError as exc:
                     return self._json({"error": str(exc)}, 400)
                 return self._json({"ok": True, "workspace": workspace})
+
+            if path == "/api/workspaces":
+                try:
+                    action = body.get("action", "open")
+                    if action == "open":
+                        item = workspaces.open_folder(body.get("path", ""))
+                    elif action == "create":
+                        item = workspaces.create(body.get("path", ""))
+                    elif action == "switch":
+                        item = workspaces.switch(body.get("id", ""))
+                    elif action == "close":
+                        workspaces.close(body.get("id", ""))
+                        item = workspaces.active()
+                    else:
+                        raise ValueError("unknown workspace action")
+                    return self._json({"ok": True, "active": item,
+                                       "workspaces": workspaces.list_workspaces()})
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
 
             if path == "/api/tools/run":
                 tool_id = str(body.get("id", ""))

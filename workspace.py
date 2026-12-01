@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fstools
 import gittools
+import workspaces
 
 
 def context() -> dict:
@@ -26,7 +27,8 @@ def context() -> dict:
             "error": str(exc),
         }
     info = gittools.status_info()
-    return {"configured": configured, "root": root, "error": None, **info}
+    return {"configured": configured, "root": root, "error": None,
+            "id": workspaces.active()["id"], **info}
 
 
 def line() -> str:
