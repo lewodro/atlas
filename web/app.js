@@ -42,6 +42,8 @@ const state = {
   toolActivity: [],
   workspaces: [],
   activeWorkspace: null,
+  explorerRoot: "",
+  editorFile: null,
 };
 
 /* lifecycle lease (the server stops itself when the last tab closes) */
@@ -453,11 +455,31 @@ function renderFiles() {
         <button type="button" id="open-folder">Open folder</button>
         <button type="button" id="create-workspace">Create workspace</button></div>
       <p class="status-line" id="files-status"></p>
-      <div class="group-label">Recent workspaces</div>
+      <details><summary>Recent workspaces</summary>
       <div class="workspace-recent">${[...state.workspaces].sort((a, b) => b.opened - a.opened).map((item) => `
         <button type="button" data-workspace="${esc(item.id)}" ${item.exists ? "" : "disabled"}>
           ${icon("folder")}<span><b>${esc(item.name)}</b><small>${esc(item.path)}</small></span>
-          ${item.active ? "<em>Active</em>" : ""}</button>`).join("")}</div>
+          ${item.active ? "<em>Active</em>" : ""}</button>`).join("")}</div></details>
+      <div class="explorer">
+        <aside class="explorer-side">
+          <div class="explorer-toolbar"><select id="explorer-roots" aria-label="Start folder"></select>
+            <button type="button" id="explorer-hidden" title="Show hidden files">···</button></div>
+          <div class="explorer-toolbar"><input id="explorer-search" placeholder="Find files…" spellcheck="false" />
+            <button type="button" id="explorer-search-go">Find</button></div>
+          <div class="explorer-toolbar"><button type="button" id="explorer-new-file">+ File</button>
+            <button type="button" id="explorer-new-folder">+ Folder</button></div>
+          <p class="explorer-location" id="explorer-location"></p>
+          <div id="explorer-tree" class="explorer-tree"></div>
+        </aside>
+        <section class="explorer-editor">
+          <div class="explorer-editor-head"><span id="editor-title">Select a file</span>
+            <span class="editor-actions"><button type="button" id="editor-rename" disabled>Rename</button>
+            <button type="button" id="editor-delete" disabled>Delete</button>
+            <button type="button" id="editor-save" disabled>Save</button></span></div>
+          <textarea id="editor-content" spellcheck="false" placeholder="Choose a UTF-8 text file" disabled></textarea>
+          <p class="status-line" id="editor-status"></p>
+        </section>
+      </div>
     </div>`;
   $("#open-folder").onclick = () => changeWorkspace("open");
   $("#create-workspace").onclick = () => changeWorkspace("create");
@@ -469,6 +491,143 @@ function renderFiles() {
       location.reload();
     };
   });
+  setupExplorer().catch((err) => { $("#files-status").textContent = err.message; });
+}
+
+async function setupExplorer() {
+  const roots = (await api("/api/explorer/roots")).roots || [];
+  const select = $("#explorer-roots");
+  const start = state.explorerRoot || state.activeWorkspace?.path || roots[0]?.path || "";
+  select.innerHTML = [{ name: "Workspace", path: state.activeWorkspace?.path }, ...roots]
+    .filter((row) => row.path).map((row) => `<option value="${esc(row.path)}">${esc(row.name)}</option>`).join("");
+  select.value = start;
+  if (!select.value) select.insertAdjacentHTML("afterbegin", `<option value="${esc(start)}">${esc(start)}</option>`);
+  select.value = start;
+  select.onchange = () => openExplorerRoot(select.value);
+  $("#explorer-hidden").onclick = () => {
+    state.showHidden = !state.showHidden;
+    $("#explorer-hidden").classList.toggle("active", state.showHidden);
+    openExplorerRoot(state.explorerRoot);
+  };
+  $("#explorer-search-go").onclick = async () => {
+    const result = await api("/api/explorer", { method: "POST", body: JSON.stringify({
+      action: "search", path: state.explorerRoot,
+      query: $("#explorer-search").value, hidden: !!state.showHidden,
+    }) });
+    $("#explorer-tree").innerHTML = (result.matches || []).map((path) =>
+      `<button type="button" class="explorer-entry" data-found="${esc(path)}">${esc(path)}</button>`).join("")
+      || "<p class='status-line'>No matches.</p>";
+    $("#explorer-tree").querySelectorAll("[data-found]").forEach((button) => {
+      button.onclick = () => openEditor(button.dataset.found);
+    });
+  };
+  $("#explorer-new-file").onclick = () => createExplorerEntry(false);
+  $("#explorer-new-folder").onclick = () => createExplorerEntry(true);
+  $("#editor-save").onclick = saveEditor;
+  $("#editor-rename").onclick = renameEditor;
+  $("#editor-delete").onclick = deleteEditor;
+  $("#editor-content").oninput = () => { $("#editor-save").disabled = false; };
+  $("#editor-content").onkeydown = (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault(); saveEditor();
+    }
+  };
+  await openExplorerRoot(start);
+}
+
+async function openExplorerRoot(path) {
+  state.explorerRoot = path;
+  $("#explorer-location").textContent = path;
+  const tree = $("#explorer-tree");
+  tree.innerHTML = "";
+  await loadExplorerFolder(path, tree);
+}
+
+async function loadExplorerFolder(path, container) {
+  const info = await api(`/api/explorer/list?path=${encodeURIComponent(path)}&hidden=${state.showHidden ? 1 : 0}`);
+  container.innerHTML = info.items.map((item) => `
+    <div class="explorer-node"><button type="button" class="explorer-entry" data-path="${esc(item.path)}" data-dir="${item.directory}">
+      ${icon(item.directory ? "folder" : "file")}<span>${esc(item.name)}</span></button>
+      <div class="explorer-children" hidden></div></div>`).join("")
+    + (info.truncated ? "<p class='status-line'>Showing first 500 entries.</p>" : "");
+  container.querySelectorAll(":scope > .explorer-node").forEach((node) => {
+    const button = node.querySelector("button");
+    button.onclick = async () => {
+      if (button.dataset.dir === "true") {
+        const children = node.querySelector(".explorer-children");
+        if (!children.hidden) { children.hidden = true; return; }
+        children.hidden = false;
+        try { await loadExplorerFolder(button.dataset.path, children); }
+        catch (err) { children.textContent = err.message; }
+      } else await openEditor(button.dataset.path);
+    };
+  });
+}
+
+async function openEditor(path) {
+  const info = await api(`/api/explorer/read?path=${encodeURIComponent(path)}`);
+  state.editorFile = info;
+  $("#editor-title").textContent = info.path;
+  $("#editor-content").value = info.content || "";
+  $("#editor-content").disabled = !info.editable;
+  $("#editor-save").disabled = true;
+  $("#editor-rename").disabled = false;
+  $("#editor-delete").disabled = false;
+  $("#editor-status").textContent = info.editable ? `${info.size} bytes` : info.reason;
+}
+
+async function saveEditor() {
+  if (!state.editorFile?.editable) return;
+  try {
+    const saved = await api("/api/explorer", { method: "POST", body: JSON.stringify({
+      action: "save", path: state.editorFile.path,
+      modified: state.editorFile.modified, content: $("#editor-content").value,
+    }) });
+    state.editorFile = saved;
+    $("#editor-save").disabled = true;
+    $("#editor-status").textContent = "Saved";
+  } catch (err) { $("#editor-status").textContent = err.message; }
+}
+
+async function createExplorerEntry(directory) {
+  const name = prompt(directory ? "Folder name" : "File name");
+  if (!name || name.includes("/") || name === "." || name === "..") return;
+  try {
+    await api("/api/explorer", { method: "POST", body: JSON.stringify({
+      action: "create", path: `${state.explorerRoot}/${name}`, directory,
+    }) });
+    await openExplorerRoot(state.explorerRoot);
+  } catch (err) { $("#files-status").textContent = err.message; }
+}
+
+async function renameEditor() {
+  const old = state.editorFile?.path;
+  if (!old) return;
+  const name = prompt("New name", old.split("/").pop());
+  if (!name || name.includes("/")) return;
+  try {
+    const destination = old.slice(0, old.lastIndexOf("/") + 1) + name;
+    await api("/api/explorer", { method: "POST", body: JSON.stringify({
+      action: "move", path: old, destination,
+    }) });
+    await openExplorerRoot(state.explorerRoot);
+    await openEditor(destination);
+  } catch (err) { $("#editor-status").textContent = err.message; }
+}
+
+async function deleteEditor() {
+  const path = state.editorFile?.path;
+  if (!path || !confirm(`Delete ${path}?`)) return;
+  try {
+    await api("/api/explorer", { method: "POST", body: JSON.stringify({
+      action: "delete", path, confirmation: path.split("/").pop(),
+    }) });
+    state.editorFile = null;
+    $("#editor-title").textContent = "Select a file";
+    $("#editor-content").value = "";
+    $("#editor-content").disabled = true;
+    await openExplorerRoot(state.explorerRoot);
+  } catch (err) { $("#editor-status").textContent = err.message; }
 }
 
 async function refreshStats() {

@@ -168,6 +168,29 @@ svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; s
 .workspace-recent button span { display: grid; min-width: 0; flex: 1; }
 .workspace-recent button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
 .workspace-recent button em { color: var(--accent); font-style: normal; font-size: 11px; }
+.workspace-landing details { border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px; }
+.workspace-landing summary { color: var(--text-muted); cursor: pointer; }
+.workspace-landing details .workspace-recent { padding-top: 10px; }
+.explorer { display: grid; grid-template-columns: minmax(220px, 32%) minmax(0, 1fr); min-height: 460px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.explorer-side { min-width: 0; border-right: 1px solid var(--border); background: var(--sidebar-bg); padding: 10px; }
+.explorer-toolbar { display: flex; gap: 5px; margin-bottom: 7px; }
+.explorer-toolbar input, .explorer-toolbar select { min-width: 0; flex: 1; height: 30px; padding: 0 7px; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+.explorer-toolbar button, .editor-actions button { padding: 4px 8px; background: var(--surface); color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px; white-space: nowrap; }
+.explorer-toolbar button.active { color: var(--accent); border-color: var(--accent-line); }
+.explorer-location { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 10px var(--mono); }
+.explorer-tree { max-height: 500px; overflow: auto; }
+.explorer-entry { width: 100%; display: flex; align-items: center; gap: 7px; padding: 5px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); text-align: left; font-size: 12px; }
+.explorer-entry:hover { background: var(--surface-hover); color: var(--text); }
+.explorer-entry svg { width: 14px; height: 14px; }
+.explorer-entry span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.explorer-children { padding-left: 14px; border-left: 1px solid var(--border-soft); margin-left: 12px; }
+.explorer-editor { display: flex; flex-direction: column; min-width: 0; }
+.explorer-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.explorer-editor-head > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--mono); color: var(--text-muted); }
+.editor-actions { display: flex; gap: 5px; }
+.explorer-editor textarea { flex: 1; min-height: 360px; width: 100%; padding: 14px; resize: vertical; border: 0; outline: none; background: var(--code-bg); color: var(--text); font: 12px/1.55 var(--mono); }
+.explorer-editor .status-line { padding: 5px 10px; border-top: 1px solid var(--border); }
+@media (max-width: 680px) { .explorer { grid-template-columns: 1fr; } .explorer-side { border-right: 0; border-bottom: 1px solid var(--border); } }
 .brand .icon-btn { margin-left: auto; }
 
 .icon-btn {

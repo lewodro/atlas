@@ -47,6 +47,7 @@ import fstools
 import egress
 import feedback
 import goals
+import humanfiles
 import librarian
 import memory
 import mcpbridge
@@ -702,6 +703,22 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/workspaces":
                 return self._json({"active": workspaces.active(),
                                    "workspaces": workspaces.list_workspaces()})
+            if path == "/api/explorer/roots":
+                return self._json({"roots": humanfiles.roots()})
+            if path == "/api/explorer/list":
+                query = parse_qs(urlparse(self.path).query)
+                try:
+                    return self._json(humanfiles.list_dir(
+                        (query.get("path") or [workspaces.active()["path"]])[0],
+                        hidden=(query.get("hidden") or [""])[0] == "1"))
+                except (ValueError, OSError) as exc:
+                    return self._json({"error": str(exc)}, 400)
+            if path == "/api/explorer/read":
+                try:
+                    return self._json(humanfiles.read(
+                        (parse_qs(urlparse(self.path).query).get("path") or [""])[0]))
+                except (ValueError, OSError) as exc:
+                    return self._json({"error": str(exc)}, 400)
             if path == "/api/artifacts":
                 return self._json({"artifacts": artifacts.list_all()})
             if path.startswith("/api/artifacts/"):
@@ -958,6 +975,28 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True, "active": item,
                                        "workspaces": workspaces.list_workspaces()})
                 except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
+
+            if path == "/api/explorer":
+                try:
+                    action = body.get("action", "")
+                    if action == "save":
+                        result = humanfiles.save(body.get("path", ""), body.get("content", ""),
+                                                 modified=body.get("modified"))
+                    elif action == "create":
+                        result = humanfiles.create(body.get("path", ""),
+                                                   directory=body.get("directory") is True)
+                    elif action == "move":
+                        result = humanfiles.move(body.get("path", ""), body.get("destination", ""))
+                    elif action == "delete":
+                        result = humanfiles.delete(body.get("path", ""), body.get("confirmation", ""))
+                    elif action == "search":
+                        result = humanfiles.search(body.get("path", ""), body.get("query", ""),
+                                                   hidden=body.get("hidden") is True)
+                    else:
+                        raise ValueError("unknown explorer action")
+                    return self._json({"ok": True, **result})
+                except (ValueError, OSError) as exc:
                     return self._json({"error": str(exc)}, 400)
 
             if path == "/api/tools/run":
