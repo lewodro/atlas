@@ -144,6 +144,14 @@ body.terminal-open #app { height: calc(100vh - var(--terminal-height, 300px)); }
 .browser-toolbar > button, .browser-controls button { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--surface); color: var(--text-muted); padding: 5px 9px; }
 .browser-controls input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--input-bg); color: var(--text); font: 12px var(--mono); }
 .browser-status { min-height: 18px; padding: 3px 10px; color: var(--text-faint); font: 10px var(--mono); }
+.browser-download-panel { max-height: 300px; overflow: auto; padding: 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.browser-download-panel .pull-row { margin-bottom: 7px; }
+.browser-download-panel input { padding: 6px 9px; }
+.browser-download-panel button, .browser-download-panel select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); font: 11px var(--sans); }
+.hf-files, .hf-jobs { max-height: 150px; overflow: auto; }
+.hf-file { display: flex; align-items: center; gap: 9px; padding: 5px 1px; border-bottom: 1px solid var(--border-soft); font: 11px var(--mono); }
+.hf-file span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hf-file small { color: var(--text-faint); }
 .browser-pages { flex: 1; min-height: 0; position: relative; }
 .browser-webview { width: 100%; height: 100%; }
 .browser-unavailable { margin: auto; max-width: 370px; text-align: center; color: var(--text-muted); }
