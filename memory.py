@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 import profiles
+import workspaces
 from config import API_KEY, BASE_URL, ROOT_DATA, ROOT_NOTES
 
 DB_PATH = ROOT_DATA / "atlas.db"
@@ -34,7 +35,10 @@ def notes_root() -> Path:
     """The active profile's Markdown vault. Default keeps the original folder;
     every other profile gets its own isolated directory."""
     user = profiles.active()
-    root = NOTES if user == "default" else NOTES / "_profiles" / user
+    if workspaces.is_primary():
+        root = NOTES if user == "default" else NOTES / "_profiles" / user
+    else:
+        root = NOTES / "_workspaces" / user / workspaces.active()["id"]
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -60,6 +64,8 @@ def _conn() -> sqlite3.Connection:
 
 
 def log_turn(role: str, content: str, mode: str = "coach", session_id: str = "cli") -> None:
+    if session_id == "cli":
+        session_id = cli_session()
     with _conn() as conn:
         conn.execute(
             """CREATE TABLE IF NOT EXISTS sessions (
@@ -68,15 +74,17 @@ def log_turn(role: str, content: str, mode: str = "coach", session_id: str = "cl
                    updated TEXT DEFAULT (datetime('now')), model TEXT,
                    user_id TEXT DEFAULT 'default')"""
         )
-        row = conn.execute("SELECT user_id FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        row = conn.execute("SELECT user_id, workspace_id FROM sessions WHERE id = ?", (session_id,)).fetchone()
         if not row:
             user = profiles.active()
             conn.execute(
-                "INSERT OR IGNORE INTO sessions (id, title, mode, user_id) VALUES (?, ?, ?, ?)",
-                (session_id, "terminal", "coach", user),
+                "INSERT OR IGNORE INTO sessions (id, title, mode, user_id, workspace_id) VALUES (?, ?, ?, ?, ?)",
+                (session_id, "terminal", "coach", user, workspaces.active()["id"]),
             )
         else:
             user = row[0]
+            if user != profiles.active() or row[1] != workspaces.active()["id"]:
+                raise ValueError("session belongs to another user or workspace")
         conn.execute(
             "INSERT INTO turns (mode, role, content, session_id, user_id) VALUES (?, ?, ?, ?, ?)",
             (mode, role, content, session_id, user),
@@ -84,6 +92,8 @@ def log_turn(role: str, content: str, mode: str = "coach", session_id: str = "cl
 
 
 def load_recent(n: int = 16, session_id: str = "cli") -> list[dict]:
+    if not session_exists(session_id):
+        return []
     with _conn() as conn:
         rows = conn.execute(
             "SELECT role, content FROM turns "
@@ -102,12 +112,19 @@ CLI_SESSION = "cli"
 def cli_session() -> str:
     """The permanent terminal chat, scoped to the active profile."""
     user = profiles.active()
-    sid = CLI_SESSION if user == "default" else f"cli:{user}"
+    sid = f"cli:{user}:{workspaces.active()['id']}"
     conn = _conn()
     with conn:
         conn.execute(
-            "INSERT OR IGNORE INTO sessions (id, title, mode, user_id) VALUES (?, ?, ?, ?)",
-            (sid, "terminal", "coach", user),
+            """CREATE TABLE IF NOT EXISTS sessions (
+                 id TEXT PRIMARY KEY, title TEXT DEFAULT 'new chat',
+                 mode TEXT DEFAULT 'coach', created TEXT DEFAULT (datetime('now')),
+                 updated TEXT DEFAULT (datetime('now')), model TEXT,
+                 user_id TEXT DEFAULT 'default', workspace_id TEXT)"""
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO sessions (id, title, mode, user_id, workspace_id) VALUES (?, ?, ?, ?, ?)",
+            (sid, "terminal", "coach", user, workspaces.active()["id"]),
         )
     return sid
 
@@ -137,7 +154,12 @@ def _migrate() -> None:
             conn.execute("ALTER TABLE sessions ADD COLUMN model TEXT")
         if "user_id" not in session_cols:
             conn.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT DEFAULT 'default'")
+        if "workspace_id" not in session_cols:
+            current = workspaces.active()["id"]
+            conn.execute("ALTER TABLE sessions ADD COLUMN workspace_id TEXT")
+            conn.execute("UPDATE sessions SET workspace_id = ? WHERE workspace_id IS NULL", (current,))
         conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS sessions_workspace ON sessions(user_id, workspace_id)")
         conn.execute(
             "INSERT OR IGNORE INTO sessions (id, title, mode) VALUES (?, ?, ?)",
             (CLI_SESSION, "terminal", "coach"),
@@ -153,9 +175,9 @@ def list_sessions(user_id: str | None = None) -> list[dict]:
                    (SELECT COUNT(*) FROM turns t
                      WHERE t.session_id = s.id AND t.role IN ('user','assistant')) AS n
             FROM sessions s
-            WHERE s.user_id = ?
+            WHERE s.user_id = ? AND s.workspace_id = ?
             ORDER BY s.updated DESC
-            """, (user,)
+            """, (user, workspaces.active()["id"])
         ).fetchall()
     return [
         {
@@ -177,8 +199,8 @@ def create_session(
     sid = dt.datetime.now().strftime("%y%m%d-%H%M%S-") + os.urandom(2).hex()
     with _conn() as conn:
         conn.execute(
-            "INSERT INTO sessions (id, title, mode, model, user_id) VALUES (?, ?, ?, ?, ?)",
-            (sid, title, mode, model, user_id or profiles.active()),
+            "INSERT INTO sessions (id, title, mode, model, user_id, workspace_id) VALUES (?, ?, ?, ?, ?, ?)",
+            (sid, title, mode, model, user_id or profiles.active(), workspaces.active()["id"]),
         )
     return sid
 
@@ -189,6 +211,8 @@ def update_session(
     mode: str | None = None,
     model: str | None = None,
 ) -> None:
+    if not session_exists(session_id):
+        return
     with _conn() as conn:
         if title is not None:
             conn.execute("UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?", (title[:80], session_id, profiles.active()))
@@ -203,12 +227,16 @@ def delete_session(session_id: str) -> None:
     if session_id in (CLI_SESSION, cli_session()):
         raise ValueError("the terminal session is permanent")
     user = profiles.active()
+    if not session_exists(session_id):
+        return
     with _conn() as conn:
         conn.execute("DELETE FROM turns WHERE session_id = ? AND user_id = ?", (session_id, user))
         conn.execute("DELETE FROM sessions WHERE id = ? AND user_id = ?", (session_id, user))
 
 
 def session_messages(session_id: str) -> list[dict]:
+    if not session_exists(session_id):
+        return []
     with _conn() as conn:
         rows = conn.execute(
             "SELECT role, content, ts FROM turns "
@@ -221,19 +249,21 @@ def session_messages(session_id: str) -> list[dict]:
 def session_exists(session_id: str) -> bool:
     with _conn() as conn:
         return conn.execute(
-            "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?",
-            (session_id, profiles.active()),
+            "SELECT 1 FROM sessions WHERE id = ? AND user_id = ? AND workspace_id = ?",
+            (session_id, profiles.active(), workspaces.active()["id"]),
         ).fetchone() is not None
 
 
 def stats() -> dict:
     with _conn() as conn:
         turns = conn.execute(
-            "SELECT COUNT(*) FROM turns WHERE role IN ('user','assistant') AND user_id = ?",
-            (profiles.active(),),
+            "SELECT COUNT(*) FROM turns t JOIN sessions s ON s.id = t.session_id "
+            "WHERE t.role IN ('user','assistant') AND t.user_id = ? AND s.workspace_id = ?",
+            (profiles.active(), workspaces.active()["id"]),
         ).fetchone()[0]
         sessions = conn.execute(
-            "SELECT COUNT(*) FROM sessions WHERE user_id = ?", (profiles.active(),)
+            "SELECT COUNT(*) FROM sessions WHERE user_id = ? AND workspace_id = ?",
+            (profiles.active(), workspaces.active()["id"]),
         ).fetchone()[0]
     return {"turns": turns, "sessions": sessions, "notes": len(note_paths())}
 

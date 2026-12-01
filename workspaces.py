@@ -66,6 +66,11 @@ def active() -> dict:
     return next((item for item in data["items"] if item["id"] == selected), data["items"][0])
 
 
+def is_primary() -> bool:
+    data = _load()
+    return active()["id"] == data["items"][0]["id"]
+
+
 def open_folder(path: str) -> dict:
     root = Path(str(path or "")).expanduser().resolve()
     if not root.is_dir():

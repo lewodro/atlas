@@ -40,6 +40,8 @@ const state = {
   artifacts: [],
   workspace: null,
   toolActivity: [],
+  workspaces: [],
+  activeWorkspace: null,
 };
 
 /* lifecycle lease (the server stops itself when the last tab closes) */
@@ -189,6 +191,7 @@ function setView(name) {
   });
 
   const titles = {
+    files: ["Files", "Browse and edit files in the selected workspace."],
     tools: ["Tools", "Capabilities available to Atlas on this machine."],
     skills: ["Skills", "Instruction workflows Atlas loads only when needed."],
     artifacts: ["Artifacts", "Files and outputs Atlas creates or works on."],
@@ -207,6 +210,7 @@ function setView(name) {
   if (name === "memory") $("#mem-export").onclick = exportMemories;
 
   if (name === "tools") renderTools();
+  if (name === "files") renderFiles();
   if (name === "skills") renderSkills();
   if (name === "artifacts") renderArtifacts();
   if (name === "memory") refreshMemories();
@@ -403,6 +407,68 @@ async function refreshSessions() {
   renderSessions();
   if (state.view === "usage") renderUsage();
   if (state.usageOpen) renderUsagePanel();
+}
+
+async function refreshWorkspaces() {
+  const data = await api("/api/workspaces");
+  state.workspaces = data.workspaces || [];
+  state.activeWorkspace = data.active;
+  const select = $("#workspace-select");
+  select.innerHTML = state.workspaces.map((item) =>
+    `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join("");
+  select.value = data.active.id;
+  return data;
+}
+
+$("#workspace-select").onchange = async (event) => {
+  try {
+    await api("/api/workspaces", { method: "POST", body: JSON.stringify({
+      action: "switch", id: event.target.value,
+    }) });
+    location.reload();
+  } catch (err) { alert(err.message); await refreshWorkspaces(); }
+};
+
+$("#workspace-open").onclick = () => setView("files");
+
+async function changeWorkspace(action) {
+  const path = $("#workspace-path").value.trim();
+  if (!path) return;
+  const status = $("#files-status");
+  status.textContent = `${action === "create" ? "Creating" : "Opening"}…`;
+  try {
+    await api("/api/workspaces", { method: "POST", body: JSON.stringify({ action, path }) });
+    location.reload();
+  } catch (err) { status.textContent = err.message; }
+}
+
+function renderFiles() {
+  const active = state.activeWorkspace;
+  $("#workspace-body").innerHTML = `
+    <div class="workspace-landing">
+      <div class="group-label">Active workspace</div>
+      <h3>${esc(active?.name || "No workspace")}</h3>
+      <p>${esc(active?.path || "")}</p>
+      <div class="pull-row"><input id="workspace-path" placeholder="/path/to/project" spellcheck="false" />
+        <button type="button" id="open-folder">Open folder</button>
+        <button type="button" id="create-workspace">Create workspace</button></div>
+      <p class="status-line" id="files-status"></p>
+      <div class="group-label">Recent workspaces</div>
+      <div class="workspace-recent">${[...state.workspaces].sort((a, b) => b.opened - a.opened).map((item) => `
+        <button type="button" data-workspace="${esc(item.id)}" ${item.exists ? "" : "disabled"}>
+          ${icon("folder")}<span><b>${esc(item.name)}</b><small>${esc(item.path)}</small></span>
+          ${item.active ? "<em>Active</em>" : ""}</button>`).join("")}</div>
+    </div>`;
+  $("#open-folder").onclick = () => changeWorkspace("open");
+  $("#create-workspace").onclick = () => changeWorkspace("create");
+  $("#workspace-body").querySelectorAll("[data-workspace]").forEach((button) => {
+    button.onclick = async () => {
+      await api("/api/workspaces", { method: "POST", body: JSON.stringify({
+        action: "switch", id: button.dataset.workspace,
+      }) });
+      location.reload();
+    };
+  });
 }
 
 async function refreshStats() {
@@ -1814,6 +1880,7 @@ document.addEventListener("keydown", (e) => {
 
   await refreshStats();
   await refreshProfiles();
+  await refreshWorkspaces();
   await refreshModels();
   refreshRuntimes().catch(() => {});
   refreshTools().catch(() => {});

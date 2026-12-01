@@ -52,6 +52,11 @@
         <button id="collapse" class="icon-btn" title="collapse sidebar"><svg><use href="#i-menu"/></svg></button>
       </div>
 
+      <div class="workspace-switcher">
+        <select id="workspace-select" aria-label="Active workspace"></select>
+        <button type="button" id="workspace-open" title="Open folder"><svg><use href="#i-plus"/></svg></button>
+      </div>
+
       <button id="new-chat" class="new-chat"><svg><use href="#i-plus"/></svg><span>New chat</span><kbd>⌘K</kbd></button>
 
       <label class="search-field">
@@ -61,6 +66,7 @@
     </div>
 
     <nav class="primary-nav" aria-label="workspace">
+      <button class="nav-item" data-view="files"><svg><use href="#i-folder"/></svg><span>Files</span></button>
       <button class="nav-item" data-view="tools"><svg><use href="#i-tools"/></svg><span>Tools</span><em id="tools-badge">6</em></button>
       <button class="nav-item" data-view="skills"><svg><use href="#i-spark"/></svg><span>Skills</span></button>
       <button class="nav-item" data-view="artifacts"><svg><use href="#i-artifacts"/></svg><span>Artifacts</span></button>
