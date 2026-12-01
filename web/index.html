@@ -6,6 +6,7 @@
 <title>Atlas</title>
 <link rel="icon" href="data:," />
 <link rel="stylesheet" href="/style.css" />
+<link rel="stylesheet" href="/vendor/terminal.bundle.css" />
 </head>
 <body data-view="chat">
 
@@ -120,6 +121,7 @@
         </div>
 
         <button class="icon-btn" id="usage-toggle" title="Usage panel"><svg><use href="#i-pulse"/></svg></button>
+        <button class="icon-btn" id="terminal-toggle" title="Terminal (⌘ `)"><svg><use href="#i-terminal"/></svg></button>
 
         <div class="select model-select" id="model-select">
           <button type="button" class="select-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -190,6 +192,15 @@
     </section>
   </main>
 </div>
+
+<section id="terminal-panel" class="terminal-panel" hidden>
+  <div id="terminal-grip" class="terminal-grip" title="Drag to resize"></div>
+  <div class="terminal-head"><span>TERMINAL</span><div id="terminal-tabs" class="terminal-tabs"></div>
+    <button type="button" id="terminal-new" title="New terminal">+</button>
+    <button type="button" id="terminal-close" title="Hide terminal">×</button></div>
+  <div id="terminal-screen" class="terminal-screen"></div>
+  <div id="terminal-status" class="terminal-status"></div>
+</section>
 
 <div id="usage-panel" class="usage-panel right" hidden>
   <div class="up-head">
@@ -338,5 +349,6 @@
 
 <script src="/slash.js"></script>
 <script src="/app.js"></script>
+<script src="/vendor/terminal.bundle.js"></script>
 </body>
 </html>

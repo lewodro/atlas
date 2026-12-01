@@ -1,10 +1,11 @@
 .venv/
+node_modules/
 __pycache__/
 *.pyc
 .env
 
 # portable ollama + downloaded models: big, machine-local
-vendor/
+/vendor/
 
 # runtime state
 data/
