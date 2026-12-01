@@ -48,6 +48,7 @@ import egress
 import feedback
 import goals
 import humanfiles
+import hfdownloads
 import librarian
 import memory
 import mcpbridge
@@ -685,6 +686,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(models.describe())
             if path == "/api/models/inventory":
                 return self._json(modelinventory.discover())
+            if path == "/api/hf/repo":
+                query = parse_qs(urlparse(self.path).query)
+                try:
+                    return self._json(hfdownloads.listing(
+                        (query.get("repo") or [""])[0], (query.get("type") or ["model"])[0]))
+                except Exception as exc:
+                    return self._json({"error": str(exc)}, 400)
+            if path == "/api/hf/jobs":
+                return self._json({"jobs": hfdownloads.jobs()})
             if path == "/api/goal":
                 return self._json({"goal": goals.current()})
             if path == "/api/tools":
@@ -1054,6 +1064,24 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/models/paths":
                 try:
                     return self._json({"paths": modelinventory.add_path(str(body.get("path", "")))})
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
+            if path == "/api/hf/token":
+                try:
+                    hfdownloads.save_token(str(body.get("token", "")))
+                    return self._json({"ok": True})
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
+            if path == "/api/hf/download":
+                try:
+                    return self._json(hfdownloads.start(str(body.get("repo", "")),
+                        str(body.get("file", "")), str(body.get("destination", "")),
+                        str(body.get("type", "model"))))
+                except Exception as exc:
+                    return self._json({"error": str(exc)}, 400)
+            if path == "/api/hf/cancel":
+                try:
+                    return self._json(hfdownloads.cancel(str(body.get("id", ""))))
                 except ValueError as exc:
                     return self._json({"error": str(exc)}, 400)
 
