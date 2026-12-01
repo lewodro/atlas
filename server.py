@@ -55,6 +55,7 @@ import models
 import modes
 import orchestrator
 import profiles
+import ptyterminal
 import providers
 import registry
 import research
@@ -705,6 +706,16 @@ class Handler(BaseHTTPRequestHandler):
                                    "workspaces": workspaces.list_workspaces()})
             if path == "/api/explorer/roots":
                 return self._json({"roots": humanfiles.roots()})
+            if path == "/api/terminals":
+                return self._json({"terminals": ptyterminal.list_sessions()})
+            if path == "/api/terminals/read":
+                query = parse_qs(urlparse(self.path).query)
+                try:
+                    return self._json(ptyterminal.read(
+                        (query.get("id") or [""])[0],
+                        int((query.get("cursor") or [0])[0])))
+                except (ValueError, OSError) as exc:
+                    return self._json({"error": str(exc)}, 400)
             if path == "/api/explorer/list":
                 query = parse_qs(urlparse(self.path).query)
                 try:
@@ -996,6 +1007,25 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         raise ValueError("unknown explorer action")
                     return self._json({"ok": True, **result})
+                except (ValueError, OSError) as exc:
+                    return self._json({"error": str(exc)}, 400)
+
+            if path == "/api/terminals":
+                try:
+                    action = body.get("action", "create")
+                    if action == "create":
+                        return self._json(ptyterminal.create(
+                            body.get("cwd"), body.get("cols", 100), body.get("rows", 30)), 201)
+                    session_id = body.get("id", "")
+                    if action == "write":
+                        ptyterminal.write(session_id, body.get("data", ""))
+                    elif action == "resize":
+                        ptyterminal.resize(session_id, body.get("cols", 100), body.get("rows", 30))
+                    elif action == "close":
+                        ptyterminal.close(session_id)
+                    else:
+                        raise ValueError("unknown terminal action")
+                    return self._json({"ok": True})
                 except (ValueError, OSError) as exc:
                     return self._json({"error": str(exc)}, 400)
 
