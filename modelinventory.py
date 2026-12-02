@@ -32,7 +32,7 @@ def add_path(path: str) -> list[str]:
 
 def _ollama() -> list[dict]:
     try:
-        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.5) as response:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=5) as response:
             items = json.load(response).get("models", [])
     except (OSError, ValueError):
         return []
