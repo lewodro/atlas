@@ -43,6 +43,13 @@ class Registry(unittest.TestCase):
         self.assertEqual(registry.permission("git", {"action": "init"}), "ASK")
         self.assertEqual(registry.run("git", {"action": "init"})["error"], registry.NEEDS_APPROVAL)
 
+    def test_memory_tool_requires_approval_to_write(self):
+        self.assertEqual(registry.permission("memory", {"action": "search"}), "ALLOW")
+        self.assertEqual(registry.permission("memory", {"action": "remember"}), "ASK")
+        with patch.object(registry.memory, "recall", return_value="saved workspace note"):
+            self.assertEqual(registry.run("memory", {"action": "search", "query": "note"})["data"],
+                             "saved workspace note")
+
     def test_provider_registration(self):
         spec = registry.ToolSpec(
             id="future_provider_tool", description="A future provider tool.",

@@ -69,6 +69,7 @@
     <nav class="primary-nav" aria-label="workspace">
       <button class="nav-item" data-view="files"><svg><use href="#i-folder"/></svg><span>Files</span></button>
       <button class="nav-item" data-view="browser"><svg><use href="#i-globe"/></svg><span>Browser</span></button>
+      <button class="nav-item" data-view="training"><svg><use href="#i-pulse"/></svg><span>Training</span></button>
       <button class="nav-item" data-view="tools"><svg><use href="#i-tools"/></svg><span>Tools</span><em id="tools-badge">6</em></button>
       <button class="nav-item" data-view="skills"><svg><use href="#i-spark"/></svg><span>Skills</span></button>
       <button class="nav-item" data-view="artifacts"><svg><use href="#i-artifacts"/></svg><span>Artifacts</span></button>
@@ -319,7 +320,6 @@
           <select id="tools-mode"><option value="approval">Ask for every tool</option>
             <option value="balanced">Use per-tool permissions</option>
             <option value="trusted">Autonomous in this workspace</option></select></label>
-        <button type="button" id="tools-allow-all">Allow available tools</button>
         <div id="settings-tools" class="settings-list"></div>
         <div class="field-label spaced">MCP servers</div>
         <p class="panel-copy">Connect a stdio command or Streamable HTTP endpoint. Its tools appear in the Tools workspace.</p>

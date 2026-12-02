@@ -156,6 +156,10 @@ body.terminal-open #app { height: calc(100vh - var(--terminal-height, 300px)); }
 .browser-webview { width: 100%; height: 100%; }
 .browser-unavailable { margin: auto; max-width: 370px; text-align: center; color: var(--text-muted); }
 .browser-unavailable h3 { color: var(--text); }
+.training-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.training-summary .card h3 { margin: 8px 0 4px; font: 18px var(--mono); overflow: hidden; text-overflow: ellipsis; }
+.training-summary .card p { margin: 0; color: var(--text-muted); font-size: 11px; }
+.training-log { max-height: 390px; overflow: auto; padding: 14px; border: 1px solid var(--border); border-radius: 9px; background: var(--code-bg); color: var(--text-muted); font: 11px/1.6 var(--mono); white-space: pre-wrap; }
 @media (max-width: 760px) { .terminal-panel { left: 0; } }
 #app.collapsed { --sidebar: 70px; }
 #app.collapsed .brand-name,
@@ -720,6 +724,9 @@ dialog#configure::backdrop { background: rgba(5, 8, 11, .74); }
 .tool-permission.unavailable { opacity: .5; }
 .tool-permission select { width: 74px; flex: none; padding: 4px 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: 11px var(--sans); }
 #tools-mode { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); font: 12px var(--sans); }
+#mcp-target, #mcp-args, #mcp-token { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--text); font: 12px var(--mono); }
+#mcp-transport, #mcp-connect { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font: 12px var(--sans); }
+#mcp-connect:hover { background: var(--surface-hover); }
 .tool-run-dialog { width: min(560px, 94vw); padding: 20px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-lg); }
 .tool-run-dialog::backdrop { background: rgba(5, 8, 11, .74); }
 .tool-run-dialog .field textarea { width: 100%; margin-top: 6px; padding: 10px; background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font: 12px/1.5 var(--mono); resize: vertical; }
@@ -897,6 +904,7 @@ dialog#configure { width: min(850px, 94vw); max-height: min(760px, 88vh); overfl
 .settings-list span { padding: 5px 9px; border: 1px solid var(--border-soft); border-radius: 99px; color: var(--text-muted); font-size: 11px; }
 .settings-list span.on { color: var(--accent); border-color: var(--accent-line); }
 #settings-tools { display: block; }
+#settings-tools span { padding: 0; border: 0; border-radius: 0; font-size: inherit; }
 
 .theme-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .theme-card {

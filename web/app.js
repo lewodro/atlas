@@ -195,6 +195,7 @@ function setView(name) {
   const titles = {
     files: ["Files", "Browse and edit files in the selected workspace."],
     browser: ["Browser", "Browse HTTPS sites in the desktop app."],
+    training: ["Training", "Local model evaluation and adapter runs."],
     tools: ["Tools", "Capabilities available to Atlas on this machine."],
     skills: ["Skills", "Instruction workflows Atlas loads only when needed."],
     artifacts: ["Artifacts", "Files and outputs Atlas creates or works on."],
@@ -221,6 +222,7 @@ function setView(name) {
   if (name === "artifacts") renderArtifacts();
   if (name === "memory") refreshMemories();
   if (name === "usage") renderUsage();
+  if (name === "training") renderTraining();
   $("#sidebar").classList.remove("open");
 }
 
@@ -1031,8 +1033,9 @@ function toolCard(t) {
 
 const TOOL_GROUPS = {
   git: "Git", github: "GitHub", web: "Web and research", terminal: "Terminal",
-  files: "Files", skills: "Skills", media: "Images", study: "Study",
-  mcp: "MCP servers", general: "Other tools",
+  files: "Files", filesystem: "Files", skills: "Skills", media: "Images", study: "Study",
+  mcp: "MCP servers", memory: "Memory", custom: "Custom", shared: "Shared drive",
+  general: "Other tools",
 };
 
 function groupedTools() {
@@ -1555,7 +1558,7 @@ async function refreshMcp() {
 function renderToolPermissions() {
   $("#settings-tools").innerHTML = groupedTools().map(([category, tools]) => `
     <details class="permission-group" ${category === "git" ? "open" : ""}>
-      <summary><span>${esc(TOOL_GROUPS[category] || category)}</span><small>${tools.length} actions</small></summary>
+      <summary><span>${esc(TOOL_GROUPS[category] || category)}</span><small>${tools.length} ${tools.length === 1 ? "tool" : "tools"}</small></summary>
       <div class="permission-actions-list">${tools.map((row) => `
         <label class="tool-permission ${row.available ? "" : "unavailable"}">
           <span title="${esc(row.description)}">${esc(row.id.replace(/^git_/, "").replace(/^github_/, ""))}</span>
@@ -1600,6 +1603,34 @@ async function renderModelInventory() {
   } catch (error) { target.textContent = error.message; }
 }
 
+async function renderTraining() {
+  const target = $("#workspace-body");
+  target.innerHTML = '<p class="status-line">Reading training workspace…</p>';
+  try {
+    const info = await api("/api/training");
+    if (!info.available) {
+      const training = state.workspaces.find((item) => item.name === "atlas-training");
+      target.innerHTML = `<div class="card"><div class="card-head">${icon("pulse")}<h3>Training workspace</h3></div>
+        <p>${esc(info.message)}</p>${training ? '<button type="button" id="training-switch">Switch workspace</button>' : ''}</div>`;
+      if (training) $("#training-switch").onclick = async () => {
+        await api("/api/workspaces", { method: "POST", body: JSON.stringify({ action: "switch", id: training.id }) });
+        location.reload();
+      };
+      return;
+    }
+    const baseline = info.results?.baseline;
+    const adapter = info.results?.adapter;
+    target.innerHTML = `<div class="training-summary">
+      <div class="card"><div class="group-label">Model</div><h3>${esc(info.model || "unknown")}</h3>
+        <p>${esc(info.data || "")} · ${esc(info.iters)} smoke step · batch ${esc(info.batch_size)}</p></div>
+      <div class="card"><div class="group-label">Baseline</div><h3>${baseline ? baseline.loss.toFixed(3) : "—"}</h3>
+        <p>Held-out loss · perplexity ${baseline ? baseline.perplexity.toFixed(3) : "—"}</p></div>
+      <div class="card"><div class="group-label">Adapter</div><h3>${adapter ? adapter.loss.toFixed(3) : "—"}</h3>
+        <p>Held-out loss · ${info.adapter?.exists ? "adapter saved" : "no adapter yet"}</p></div></div>
+      <div class="group-label spaced">Training log</div><pre class="training-log">${esc(info.log || "No training run recorded yet.")}</pre>`;
+  } catch (error) { target.textContent = error.message; }
+}
+
 $("#cfg-model-path-add").onclick = async () => {
   try {
     await api("/api/models/paths", { method: "POST", body: JSON.stringify({ path: $("#cfg-model-path").value }) });
@@ -1640,23 +1671,12 @@ document.querySelectorAll(".settings-tabs button").forEach((button) => {
     if (button.dataset.tab === "tools") {
       refreshPermissionMode().catch((err) => { $("#cfg-status").textContent = err.message; });
       refreshMcp().catch((err) => { $("#mcp-status").textContent = err.message; });
-      renderToolPermissions();
+      refreshTools().then(renderToolPermissions).catch((err) => {
+        $("#settings-tools").textContent = err.message;
+      });
     }
   };
 });
-
-$("#tools-allow-all").onclick = async () => {
-  const button = $("#tools-allow-all");
-  button.disabled = true;
-  try {
-    for (const row of state.tools.filter((tool) => tool.available)) {
-      await api("/api/permissions", { method: "POST", body: JSON.stringify({ id: row.id, permission: "ALLOW" }) });
-    }
-    await refreshTools();
-    document.querySelector('.settings-tabs button[data-tab="tools"]').click();
-  } catch (err) { $("#cfg-status").textContent = err.message; }
-  finally { button.disabled = false; }
-};
 
 $("#settings-open-memory").onclick = () => { dlg.close(); setView("memory"); };
 $("#usage-toggle").onclick = () => toggleUsagePanel();

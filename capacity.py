@@ -12,7 +12,7 @@ import os
 import config
 import prompt
 
-CORE_TOOLS = {"files", "terminal", "web_search", "web_fetch", "share"}
+CORE_TOOLS = {"files", "terminal", "web_search", "web_fetch", "share", "memory"}
 FULL_TOOLS = CORE_TOOLS | {
     "company_research", "plot_function", "skills_list", "skills_load",
     "git", "github",

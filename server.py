@@ -5,7 +5,7 @@
 
 Why stdlib: the whole point of this project is that you can read it. One
 ThreadingHTTPServer, a handful of routes, one static folder, SSE for streaming.
-No framework, no build step, no node_modules.
+The server uses no web framework; the optional desktop shell and terminal UI use npm.
 
 Routes
     GET    /                       the app
@@ -65,6 +65,7 @@ import researchloop
 import sharetools
 import skills
 import toolcalls
+import trainingstatus
 import workspace
 import workspaces
 from config import FRONTIER_READY, MODEL, WHERE
@@ -688,6 +689,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(models.describe())
             if path == "/api/models/inventory":
                 return self._json(modelinventory.discover())
+            if path == "/api/training":
+                return self._json(trainingstatus.status())
             if path == "/api/hf/repo":
                 query = parse_qs(urlparse(self.path).query)
                 try:

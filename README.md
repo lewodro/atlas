@@ -32,6 +32,10 @@ atlas> You prefer short answers. You're learning Python on an M4.
   tool prompt or goal without leaving the keyboard.
 - **Saved chats**, bulk selection, artifacts, usage and a small local agent
   workspace — all served from the built-in localhost web UI.
+- **Development environment**: persistent project workspaces, a lazy file
+  explorer and editor, multi-tab native-shell terminal, and an Electron desktop
+  browser that opens HTTPS sites including Hugging Face. See
+  `docs/development-environment.md`.
 - **One agent mode**, with study/research/code workflows loaded as skills.
 - **Autonomous research loop**: Atlas plans several distinct searches, opens
   sources, extracts evidence, checks answer completeness, reformulates when
@@ -144,6 +148,8 @@ uv run python main.py         # interactive chat in the terminal
 
 Prefer a browser? `uv run python server.py` serves `http://localhost:7777`
 (or `atlas web`, which opens it and stops the server when the tab closes).
+For the integrated HTTPS browser, run `npm install && npm run desktop` instead.
+The desktop launcher starts the local Atlas server itself.
 
 **Code agent out of the box.** On a fresh clone the workspace defaults to the
 Atlas checkout, so the agent can read and write files, list directories and run
