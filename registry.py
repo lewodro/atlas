@@ -27,6 +27,7 @@ import githubtools
 import gittools
 import imagetools
 import mathtools
+import memory
 import research
 import skills
 import termtools
@@ -361,6 +362,18 @@ def _skills_load(args: dict) -> str:
     return f"SKILL {item['name']}:\n{item['body'][:3000]}"
 
 
+def _memory_group(args: dict) -> str:
+    action = str(args.get("action", "search"))
+    if action == "search":
+        return memory.recall(str(args.get("query", "")), k=5) or "No matching workspace notes."
+    if action == "remember":
+        content = str(args.get("content", "")).strip()
+        if not content:
+            raise ValueError("content is required")
+        return f"Saved workspace note: {memory.remember(content).name}"
+    raise ValueError("action must be search or remember")
+
+
 def _git_init(args: dict) -> str:
     return gittools.init_repo()
 
@@ -415,6 +428,14 @@ def _github_group(args: dict) -> str:
 
 
 def register_builtins() -> None:
+    register(ToolSpec(
+        id="memory", description="Search or save notes for the active user and workspace.",
+        parameters={"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["search", "remember"]},
+            "query": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["action"]}, handler=_memory_group, category="memory",
+        permission=lambda args: "ASK" if args.get("action") == "remember" else "ALLOW",
+    ))
     register(ToolSpec(
         id="git", description="Inspect the active workspace Git repository: status, diff, log or initialize it.",
         parameters={"type": "object", "properties": {

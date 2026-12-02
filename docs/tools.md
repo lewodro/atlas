@@ -74,14 +74,13 @@ Actions `write`, `mkdir`, `move` and `delete` require an `ASK` approval. Paths
 are confined to the workspace; hidden files, keys, symlinks and the workspace
 root itself are refused. Writes register a real artifact.
 
-## Terminal (allowlisted, not a shell)
+## Agent terminal and manual PTY
 
-Codex-style agents use a general shell. Atlas deliberately does **not**: a 3B
-model with an unrestricted shell is a security risk. The terminal here is a
-fixed allowlist with no pipes, redirects or arbitrary executables. On a larger
-local model (12B–20B) the same small tool set still works — fewer, clearer
-tools usually beat many overlapping ones. The whole registry is 10 tools with
-short descriptions so it fits a small context window.
+The agent's `terminal` tool is a fixed allowlist with no pipes, redirects or
+arbitrary executables. Atlas also has a separate PTY-backed terminal panel for
+commands you type yourself. It uses your native shell, supports interactive
+CLI applications, multiple tabs, ANSI output, resize and Ctrl+C. Manual PTY
+input is not an autonomous agent tool.
 
 ```bash
 atlas term ls
@@ -94,6 +93,16 @@ Only these run: `ls`, `pwd`, `cat`, `tree`, `git status`, `git log`,
 `git diff`, `git branch`. There are **no pipes, redirects, chaining, globs,
 env vars or arbitrary executables**. Every command runs with `shell=False`,
 a timeout and capped output, with `cwd` fixed to the configured workspace.
+
+## Git, GitHub and memory actions
+
+The agent sees one `git` tool with `status`, `diff`, `log` and `init` actions,
+and one `github` tool with `repo`, `issues` and `prs` actions. Older saved
+tool names remain callable. `git init` asks by default; the other Git actions
+are read-only. The `memory` tool searches active workspace notes or saves a
+note after approval. Settings → Tools can switch between approval-required,
+per-tool and trusted workspace modes. The application enforces these modes
+before executing a tool.
 
 ## Company research
 

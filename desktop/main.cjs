@@ -54,16 +54,41 @@ app.whenReady().then(async () => {
   const args = command === 'uv' ? ['run', 'python', 'server.py', '--port', '7777']
     : ['server.py', '--port', '7777'];
   server = spawn(command, args, { cwd: path.resolve(__dirname, '..'), stdio: 'ignore' });
-  try { await waitForAtlas(); await window.loadURL(ATLAS_URL); }
+  try { await waitForAtlas(); await window.loadURL(ATLAS_URL + (process.env.ATLAS_SETTINGS_SCREENSHOT ? '?nointro' : '')); }
   catch (error) { console.error(error); app.quit(); }
   if (process.env.ATLAS_BROWSER_SMOKE === '1') {
     await window.webContents.executeJavaScript("document.querySelector('[data-view=browser]').click()");
     await new Promise((resolve) => setTimeout(resolve, 6000));
     const guests = require('electron').webContents.getAllWebContents()
       .filter((contents) => contents.getType() === 'webview');
+    let navigated = false;
+    let back = false;
+    let returned = false;
+    if (guests[0]) {
+      try {
+        await guests[0].loadURL('https://huggingface.co/docs');
+        navigated = guests[0].getURL().includes('/docs');
+        back = guests[0].canGoBack();
+        if (back) {
+          guests[0].goBack();
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          returned = guests[0].getURL() === 'https://huggingface.co/';
+        }
+      } catch (error) { console.error('browser navigation smoke:', error); }
+    }
     console.log(JSON.stringify({ browserTabs: guests.length,
+      navigated, back, returned,
       pages: guests.map((contents) => ({ url: contents.getURL(), title: contents.getTitle(),
         loading: contents.isLoading() })) }));
+    app.quit();
+  }
+  if (process.env.ATLAS_SETTINGS_SCREENSHOT) {
+    await window.webContents.executeJavaScript("document.querySelector('#header-settings').click()");
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await window.webContents.executeJavaScript("document.querySelector('.settings-tabs [data-tab=tools]').click()");
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const image = await window.webContents.capturePage();
+    require('node:fs').writeFileSync(process.env.ATLAS_SETTINGS_SCREENSHOT, image.toPNG());
     app.quit();
   }
   window.webContents.on('will-navigate', (event, url) => {
