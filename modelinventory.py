@@ -82,9 +82,30 @@ def _local_models() -> list[dict]:
                     meta = json.loads(config_path.read_text())
                 except (OSError, ValueError):
                     pass
+            weight_files = [directory / name for name in files if name.endswith('.safetensors')]
+            if weight_files:
+                identity = str(directory.resolve())
+                if identity not in seen:
+                    seen.add(identity)
+                    repository = next((part.removeprefix('models--').replace('--', '/')
+                                       for part in directory.parts if part.startswith('models--')), None)
+                    quant = meta.get('quantization_config') or {}
+                    result.append({
+                        'name': repository or directory.name,
+                        'source': 'Hugging Face cache' if 'huggingface' in str(root) else 'Local directory',
+                        'backend': 'MLX / Transformers (check architecture)',
+                        'format': 'safetensors', 'architecture': meta.get('model_type'),
+                        'parameters': None, 'quantization': quant.get('quant_method') or quant.get('bits'),
+                        'context_length': meta.get('max_position_embeddings'),
+                        'size': sum(file.stat().st_size for file in weight_files),
+                        'location': str(directory), 'files': len(weight_files), 'tools': None,
+                        'trainable': bool(meta.get('model_type')) and not quant,
+                        'training_note': 'Quantized weights require a compatible adapter training backend' if quant
+                            else 'Inspect architecture and license before training',
+                    })
             for filename in files:
                 file = directory / filename
-                if file.suffix.lower() not in EXTENSIONS or not file.is_file():
+                if file.suffix.lower() != '.gguf' or not file.is_file():
                     continue
                 identity = str(file.resolve())
                 if identity in seen:
