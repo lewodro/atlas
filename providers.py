@@ -47,6 +47,12 @@ PRESETS: dict[str, dict] = {
         "install": "start vLLM with your model",
         "egress": "nothing leaves this machine (unless you bind it to a LAN address)",
     },
+    "mlx": {
+        "name": "MLX", "local": True, "ease": 0,
+        "base_url": "http://127.0.0.1:8081/v1", "key_env": "",
+        "install": "run uv run python scripts/serve.py in atlas-training",
+        "egress": "nothing leaves this machine",
+    },
     "openrouter": {
         "name": "OpenRouter", "local": False, "ease": 1,
         "base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY",

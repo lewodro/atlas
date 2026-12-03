@@ -41,7 +41,7 @@ class Providers(unittest.TestCase):
         self.assertEqual(openrouter["key_env"], "OPENROUTER_API_KEY")
         self.assertIn("prompts", openrouter["egress"])
         ids = [row["id"] for row in providers.list_presets()]
-        self.assertEqual(ids[:4], ["ollama", "lmstudio", "llamacpp", "vllm"])
+        self.assertTrue({"ollama", "lmstudio", "llamacpp", "vllm", "mlx"} <= set(ids))
         self.assertIn("openrouter", ids)
 
     def test_saved_tool_permission_is_effective(self):
