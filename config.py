@@ -99,6 +99,16 @@ PROVIDERS: dict[str, dict] = {
         "probe": "/v1/models",
         "install": "start vLLM with your model",
     },
+    "mlx": {
+        "name": "MLX",
+        "url_env": "ATLAS_MLX_URL",
+        "native_url": _root(_clean(os.getenv("ATLAS_MLX_URL"), "http://127.0.0.1:8081")),
+        "base_url": _openai_url(_clean(os.getenv("ATLAS_MLX_URL"), "http://127.0.0.1:8081")),
+        "api_key": _clean(os.getenv("ATLAS_API_KEY"), "mlx"),
+        "port": 8081,
+        "probe": "/v1/models",
+        "install": "start mlx_lm.server with an MLX checkpoint and optional adapter",
+    },
 }
 
 #: ATLAS_BASE_URL (the original setting) always wins over a provider preset.
