@@ -144,6 +144,8 @@ body.terminal-open #app { height: calc(100vh - var(--terminal-height, 300px)); }
 .browser-toolbar > button, .browser-controls button { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--surface); color: var(--text-muted); padding: 5px 9px; }
 .browser-controls input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--input-bg); color: var(--text); font: 12px var(--mono); }
 .browser-status { min-height: 18px; padding: 3px 10px; color: var(--text-faint); font: 10px var(--mono); }
+.browser-history-panel { display: flex; gap: 4px; max-height: 130px; overflow: auto; padding: 8px 10px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.browser-history-panel button { max-width: 230px; padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--surface); color: var(--text-muted); font: 11px var(--sans); }
 .browser-download-panel { max-height: 300px; overflow: auto; padding: 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .browser-download-panel .pull-row { margin-bottom: 7px; }
 .browser-download-panel input { padding: 6px 9px; }

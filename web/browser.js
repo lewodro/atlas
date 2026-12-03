@@ -7,6 +7,12 @@
   let nextId = 1;
   const desktop = /Electron/.test(navigator.userAgent);
   const home = 'https://huggingface.co/';
+  const stateKey = 'atlas.browser.tabs.v1';
+  const historyKey = 'atlas.browser.history.v1';
+  let history = [];
+  try { history = JSON.parse(localStorage.getItem(historyKey) || '[]'); }
+  catch { history = []; }
+  if (!Array.isArray(history)) history = [];
 
   function urlFromInput(value) {
     const raw = value.trim();
@@ -15,6 +21,36 @@
     return url.href;
   }
   function selected() { return tabs.find((tab) => tab.id === active); }
+  function save() {
+    try {
+      localStorage.setItem(stateKey, JSON.stringify({
+        tabs: tabs.map(({ url, title }) => ({ url, title })),
+        active: tabs.findIndex((tab) => tab.id === active),
+      }));
+    } catch { /* private mode */ }
+  }
+  function remember(url, title) {
+    let clean;
+    try { clean = urlFromInput(url).split(/[?#]/, 1)[0]; }
+    catch { return; }
+    history = [{ url: clean, title: title || new URL(clean).hostname },
+      ...history.filter((item) => item.url !== clean)].slice(0, 80);
+    try { localStorage.setItem(historyKey, JSON.stringify(history)); } catch {}
+    renderHistory();
+  }
+  function renderHistory() {
+    const panel = root.querySelector('#browser-history-panel');
+    if (!panel || panel.hidden) return;
+    panel.replaceChildren();
+    for (const item of history) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item.title || item.url;
+      button.title = item.url;
+      button.onclick = () => { navigate(item.url); panel.hidden = true; };
+      panel.append(button);
+    }
+  }
   function update() {
     const tab = selected();
     const strip = root.querySelector('#browser-tabs');
@@ -33,9 +69,13 @@
       strip.append(button);
     }
     root.querySelector('#browser-address').value = tab?.url || '';
-    root.querySelector('#browser-back').disabled = !tab?.view?.canGoBack();
-    root.querySelector('#browser-forward').disabled = !tab?.view?.canGoForward();
+    const canNavigate = (direction) => {
+      try { return !!tab?.view?.[direction](); } catch { return false; }
+    };
+    root.querySelector('#browser-back').disabled = !canNavigate('canGoBack');
+    root.querySelector('#browser-forward').disabled = !canNavigate('canGoForward');
     for (const item of tabs) item.view.hidden = item.id !== active;
+    save();
   }
   function choose(id) { active = id; update(); }
   function closeTab(id) {
@@ -46,7 +86,7 @@
     if (active === id) active = tabs[Math.min(index, tabs.length - 1)]?.id || null;
     if (!tabs.length) addTab(home); else update();
   }
-  function addTab(raw = home) {
+  function addTab(raw = home, savedTitle = '') {
     let url;
     try { url = urlFromInput(raw); }
     catch (error) { root.querySelector('#browser-status').textContent = error.message; return; }
@@ -54,12 +94,20 @@
     view.setAttribute('partition', 'persist:atlas-browser');
     view.setAttribute('src', url);
     view.className = 'browser-webview';
-    const tab = { id: nextId++, url, title: new URL(url).hostname, view };
-    const sync = () => { tab.url = view.getURL() || tab.url; update(); };
+    if (tabs.length >= 12) {
+      root.querySelector('#browser-status').textContent = 'Close a tab before opening another.';
+      return;
+    }
+    const tab = { id: nextId++, url, title: savedTitle || new URL(url).hostname, view };
+    const sync = () => {
+      tab.url = view.getURL() || tab.url;
+      remember(tab.url, tab.title);
+      update();
+    };
     view.addEventListener('did-navigate', sync);
     view.addEventListener('did-navigate-in-page', sync);
     view.addEventListener('page-title-updated', (event) => {
-      tab.title = event.title.slice(0, 34); update();
+      tab.title = event.title.slice(0, 34); remember(tab.url, tab.title); update();
     });
     view.addEventListener('did-fail-load', (event) => {
       if (event.errorCode !== -3) root.querySelector('#browser-status').textContent = event.errorDescription;
@@ -94,7 +142,9 @@
       <input id="browser-address" aria-label="Website address" spellcheck="false" />
       <button type="button" id="browser-go">Go</button>
       <button type="button" id="browser-hf">Hugging Face</button>
+      <button type="button" id="browser-history">History</button>
       <button type="button" id="browser-downloads">Downloads</button></div>
+      <div id="browser-history-panel" class="browser-history-panel" hidden></div>
       <div id="browser-download-panel" class="browser-download-panel" hidden>
         <div class="pull-row"><input id="hf-repo" placeholder="owner/model or owner/dataset" spellcheck="false" />
           <select id="hf-type"><option value="model">Model</option><option value="dataset">Dataset</option></select>
@@ -110,6 +160,11 @@
     root.querySelector('#browser-refresh').onclick = () => selected()?.view.reload();
     root.querySelector('#browser-go').onclick = () => navigate(root.querySelector('#browser-address').value);
     root.querySelector('#browser-hf').onclick = () => addTab(home);
+    root.querySelector('#browser-history').onclick = () => {
+      const panel = root.querySelector('#browser-history-panel');
+      panel.hidden = !panel.hidden;
+      renderHistory();
+    };
     root.querySelector('#browser-downloads').onclick = () => {
       const panel = root.querySelector('#browser-download-panel');
       panel.hidden = !panel.hidden;
@@ -120,7 +175,13 @@
     root.querySelector('#browser-address').onkeydown = (event) => {
       if (event.key === 'Enter') navigate(event.target.value);
     };
-    addTab(home);
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(stateKey) || 'null'); } catch {}
+    for (const item of (Array.isArray(saved?.tabs) ? saved.tabs : []).slice(0, 12)) {
+      if (item && typeof item.url === 'string') addTab(item.url, String(item.title || ''));
+    }
+    if (!tabs.length) addTab(home);
+    else choose(tabs[Math.max(0, Math.min(Number(saved.active) || 0, tabs.length - 1))].id);
   }
 
   async function api(path, body) {

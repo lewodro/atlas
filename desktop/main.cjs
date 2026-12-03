@@ -57,6 +57,8 @@ app.whenReady().then(async () => {
   try { await waitForAtlas(); await window.loadURL(ATLAS_URL + (process.env.ATLAS_SETTINGS_SCREENSHOT ? '?nointro' : '')); }
   catch (error) { console.error(error); app.quit(); }
   if (process.env.ATLAS_BROWSER_SMOKE === '1') {
+    const originalTabs = await window.webContents.executeJavaScript(
+      "localStorage.getItem('atlas.browser.tabs.v1')");
     await window.webContents.executeJavaScript("document.querySelector('[data-view=browser]').click()");
     await new Promise((resolve) => setTimeout(resolve, 6000));
     const guests = require('electron').webContents.getAllWebContents()
@@ -76,10 +78,21 @@ app.whenReady().then(async () => {
         }
       } catch (error) { console.error('browser navigation smoke:', error); }
     }
+    const pages = guests.map((contents) => ({ url: contents.getURL(), title: contents.getTitle(),
+      loading: contents.isLoading() }));
+    await window.webContents.executeJavaScript("document.querySelector('#browser-new').click()");
+    const savedTabs = await window.webContents.executeJavaScript(
+      "JSON.parse(localStorage.getItem('atlas.browser.tabs.v1') || '{}').tabs?.length || 0");
+    await window.loadURL(ATLAS_URL + '?nointro');
+    await window.webContents.executeJavaScript("document.querySelector('[data-view=browser]').click()");
+    const restoredTabs = await window.webContents.executeJavaScript(
+      "document.querySelectorAll('#browser-tabs button').length");
+    await window.webContents.executeJavaScript(originalTabs === null
+      ? "localStorage.removeItem('atlas.browser.tabs.v1')"
+      : `localStorage.setItem('atlas.browser.tabs.v1', ${JSON.stringify(originalTabs)})`);
     console.log(JSON.stringify({ browserTabs: guests.length,
-      navigated, back, returned,
-      pages: guests.map((contents) => ({ url: contents.getURL(), title: contents.getTitle(),
-        loading: contents.isLoading() })) }));
+      navigated, back, returned, savedTabs, restoredTabs,
+      pages }));
     app.quit();
   }
   if (process.env.ATLAS_SETTINGS_SCREENSHOT) {
