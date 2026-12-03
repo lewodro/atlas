@@ -79,6 +79,8 @@ def start(repo: str, file: str, destination: str, repo_type: str = "model") -> d
     if not target.is_relative_to(root):
         raise ValueError("invalid file path")
     if target.is_file() and target.stat().st_size == entry["size"]:
+        if repo_type == "model" and target.suffix.lower() in modelinventory.EXTENSIONS:
+            modelinventory.add_path(str(target.parent))
         return {"status": "completed", "path": str(target), "completed": entry["size"],
                 "total": entry["size"], "duplicate": True}
     if shutil.disk_usage(root).free < entry["size"] * 1.1:
