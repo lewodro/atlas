@@ -13,6 +13,7 @@ from huggingface_hub.hf_api import RepoFile
 from tqdm import tqdm
 
 import providers
+import modelinventory
 
 JOBS: dict[str, dict] = {}
 LOCK = threading.Lock()
@@ -54,6 +55,8 @@ def _worker(job: dict) -> None:
         path = hf_hub_download(repo_id=job["repo"], filename=job["file"],
                                repo_type=job["repo_type"], local_dir=job["destination"],
                                token=token(), tqdm_class=progress_bar)
+        if job["repo_type"] == "model" and Path(path).suffix.lower() in modelinventory.EXTENSIONS:
+            modelinventory.add_path(str(Path(path).parent))
         with LOCK:
             job.update(status="completed", completed=job["total"], path=path)
     except InterruptedError:
