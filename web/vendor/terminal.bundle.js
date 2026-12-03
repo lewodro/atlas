@@ -9305,6 +9305,15 @@ ${h2.join(`
     });
   };
   document.querySelector("#terminal-close").onclick = hide;
+  document.querySelector("#terminal-interrupt").onclick = async () => {
+    if (!active) return;
+    try {
+      await request("/api/terminals", { action: "write", id: active, data: "" });
+      sessions.get(active)?.term.focus();
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  };
   document.querySelector("#terminal-new").onclick = (event) => {
     const cwd = event.shiftKey ? prompt("Working directory for new terminal") : null;
     if (event.shiftKey && !cwd) return;

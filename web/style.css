@@ -132,6 +132,7 @@ body.terminal-open #app { height: calc(100vh - var(--terminal-height, 300px)); }
 .terminal-tabs button.active { background: var(--surface-active); color: var(--text); }
 .terminal-tabs button span { color: var(--text-faint); font-size: 14px; }
 .terminal-head > button { background: transparent; border: 0; color: var(--text-muted); font-size: 16px; }
+.terminal-head #terminal-interrupt { font-size: 11px; }
 .terminal-screen { flex: 1; min-height: 0; padding: 7px; overflow: hidden; }
 .terminal-instance { width: 100%; height: 100%; }
 .terminal-status { height: 20px; flex: none; padding: 0 8px; border-top: 1px solid var(--border); color: var(--text-faint); font: 10px/20px var(--mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
