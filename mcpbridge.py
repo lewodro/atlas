@@ -160,6 +160,19 @@ def remove(name: str) -> bool:
     return True
 
 
+def refresh(name: str) -> list[dict]:
+    """Rediscover a configured server without discarding its last working schema on failure."""
+    server = servers().get(name)
+    if not server:
+        raise ValueError(f"MCP server {name} is not configured")
+    tools = asyncio.run(asyncio.wait_for(_discover(server), timeout=20))
+    by_server = catalog()
+    by_server[name] = tools
+    _write(CACHE, by_server)
+    register_all()
+    return tools
+
+
 def call(name: str, tool_name: str, arguments: dict) -> dict:
     server = servers().get(name)
     if not server:

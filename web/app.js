@@ -1542,8 +1542,21 @@ async function refreshMcp() {
   $("#mcp-list").innerHTML = Object.entries(data.servers || {}).map(([name, server]) => `
     <div class="runtime-row"><b>${esc(name)}</b>
       <small>${esc(server.transport)} · ${(data.tools?.[name] || []).length} tools</small>
+      <button type="button" data-mcp-refresh="${esc(name)}">Refresh</button>
       <button type="button" data-mcp-remove="${esc(name)}">Remove</button></div>`).join("")
       || "<p class='status-line'>No MCP servers connected.</p>";
+  $("#mcp-list").querySelectorAll("[data-mcp-refresh]").forEach((button) => {
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await api("/api/mcp", { method: "POST", body: JSON.stringify({
+          action: "refresh", name: button.dataset.mcpRefresh,
+        }) });
+        await refreshMcp();
+        await refreshTools();
+      } catch (error) { $("#mcp-status").textContent = error.message; button.disabled = false; }
+    };
+  });
   $("#mcp-list").querySelectorAll("[data-mcp-remove]").forEach((button) => {
     button.onclick = async () => {
       await api("/api/mcp", { method: "POST", body: JSON.stringify({

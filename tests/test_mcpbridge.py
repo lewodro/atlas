@@ -88,6 +88,25 @@ class MCPBridge(unittest.TestCase):
                 self.assertNotIn("test-token", (root / "servers.json").read_text())
                 self.assertIn("ATLAS_MCP_REMOTE_TOKEN=test-token", (root / ".env").read_text())
 
+    def test_refresh_keeps_last_schema_if_server_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(mcpbridge, "SERVERS", root / "servers.json"), \
+                 patch.object(mcpbridge, "CACHE", root / "tools.json"), \
+                 patch.object(mcpbridge, "_discover", new_callable=AsyncMock) as discover, \
+                 patch.object(registry, "_SPECS", dict(registry._SPECS)):
+                discover.return_value = [{"name": "first", "schema": {"type": "object"}}]
+                mcpbridge.connect("demo", "stdio", sys.executable)
+                discover.side_effect = OSError("offline")
+                with self.assertRaises(OSError):
+                    mcpbridge.refresh("demo")
+                self.assertEqual(mcpbridge.catalog()["demo"][0]["name"], "first")
+                discover.side_effect = None
+                discover.return_value = [{"name": "second", "schema": {"type": "object"}}]
+                mcpbridge.refresh("demo")
+                self.assertIn("mcp_demo_second", registry.specs())
+                self.assertNotIn("mcp_demo_first", registry.specs())
+
     def test_stdio_discovery_call_and_remove(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

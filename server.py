@@ -919,6 +919,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     if action == "remove":
                         return self._json({"ok": mcpbridge.remove(str(body.get("name", "")))})
+                    if action == "refresh":
+                        return self._json({"ok": True, "tools": mcpbridge.refresh(str(body.get("name", "")))})
                     tools = mcpbridge.connect(
                         body.get("name", ""), body.get("transport", ""),
                         body.get("target", ""), body.get("args", []),
