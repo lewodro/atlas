@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import urllib.request
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import config
 
 PATHS_FILE = config.ROOT_DATA / "model_paths.json"
 EXTENSIONS = {".gguf", ".safetensors"}
+PATHS_LOCK = threading.RLock()
 
 
 def paths() -> list[str]:
@@ -24,10 +26,13 @@ def add_path(path: str) -> list[str]:
     chosen = Path(path).expanduser().resolve()
     if not chosen.is_dir():
         raise ValueError("model path must be a directory")
-    entries = list(dict.fromkeys([*paths(), str(chosen)]))
-    PATHS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    PATHS_FILE.write_text(json.dumps(entries, indent=2) + "\n")
-    return entries
+    with PATHS_LOCK:
+        entries = list(dict.fromkeys([*paths(), str(chosen)]))
+        PATHS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        temporary = PATHS_FILE.with_suffix(".tmp")
+        temporary.write_text(json.dumps(entries, indent=2) + "\n")
+        temporary.replace(PATHS_FILE)
+        return entries
 
 
 def _ollama() -> list[dict]:
