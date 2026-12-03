@@ -155,6 +155,7 @@ body.terminal-open #app { height: calc(100vh - var(--terminal-height, 300px)); }
 .hf-file { display: flex; align-items: center; gap: 9px; padding: 5px 1px; border-bottom: 1px solid var(--border-soft); font: 11px var(--mono); }
 .hf-file span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hf-file small { color: var(--text-faint); }
+.hf-jobs .hf-file small:last-of-type { max-width: 28%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .browser-pages { flex: 1; min-height: 0; position: relative; }
 .browser-webview { width: 100%; height: 100%; }
 .browser-unavailable { margin: auto; max-width: 370px; text-align: center; color: var(--text-muted); }

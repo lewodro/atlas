@@ -243,8 +243,12 @@
         const label = document.createElement('span');
         label.textContent = `${job.file} · ${job.status}${job.error ? ': ' + job.error : ''}`;
         const bytes = document.createElement('small');
-        bytes.textContent = `${size(job.completed)} / ${size(job.total)}`;
-        row.append(label, bytes);
+        const percent = job.total ? Math.min(100, Math.round(100 * job.completed / job.total)) : 0;
+        bytes.textContent = `${size(job.completed)} / ${size(job.total)} · ${percent}%`;
+        const location = document.createElement('small');
+        location.textContent = job.destination || job.path || '';
+        location.title = location.textContent;
+        row.append(label, bytes, location);
         if (job.status === 'downloading' || job.status === 'cancelling') {
           const cancel = document.createElement('button');
           cancel.textContent = 'Cancel';
