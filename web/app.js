@@ -1596,10 +1596,16 @@ async function renderModelInventory() {
   target.textContent = "Scanning local models…";
   try {
     const data = await api("/api/models/inventory");
-    target.innerHTML = (data.models || []).map((model) => `<div class="model-inventory-row">
-      <div><b>${esc(model.name)}</b><small>${esc(model.source)} · ${esc(model.backend)}</small></div>
-      <span>${esc(model.parameters || model.format || "unknown")} · ${esc(model.quantization || (model.trainable ? "trainable weights" : "inference"))}</span>
-    </div>`).join("") || '<p class="status-line">No local model files found.</p>';
+    target.innerHTML = (data.models || []).map((model) => `<details class="model-inventory-row">
+      <summary><span><b>${esc(model.name)}</b><small>${esc(model.source)} · ${esc(model.backend)}</small></span>
+        <em>${esc(model.parameters || model.format || "unknown")} · ${esc(model.quantization || (model.trainable ? "trainable weights" : "inference"))}</em></summary>
+      <div class="model-inventory-detail">
+        <span>${esc(model.architecture || "Architecture unknown")}${model.context_length ? ` · ${Number(model.context_length).toLocaleString()} context` : ""}</span>
+        <span>${model.size ? `${(model.size / 1073741824).toFixed(2)} GB` : "Size unknown"}${model.files ? ` · ${model.files} weight files` : ""}</span>
+        <code title="Storage location">${esc(model.location || "Location unknown")}</code>
+        <span>${esc(model.training_note || "Training compatibility unknown")}</span>
+      </div>
+    </details>`).join("") || '<p class="status-line">No local model files found.</p>';
   } catch (error) { target.textContent = error.message; }
 }
 
