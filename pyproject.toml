@@ -51,6 +51,7 @@ include = [
     "web", "skills", "docs", "eval",
     "tests",
     "atlas", "pyproject.toml", "uv.lock", "README.md", "LICENSE",
+    "Dockerfile", ".dockerignore",
     ".env.example", "COSTS.md",
 ]
 
