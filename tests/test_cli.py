@@ -45,6 +45,12 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(self.route("memory", "search", "x")[1],
                          ["atlas", "memory", "search", "x"])
 
+    def test_short_aliases_keep_their_flags(self):
+        self.assertEqual(self.route("today")[1], ["atlas", "--scan"])
+        self.assertEqual(self.route("use", "qwen2.5:3b")[1],
+                         ["atlas", "--use", "qwen2.5:3b"])
+        self.assertEqual(self.route("remember", "x")[1], ["atlas", "--remember", "x"])
+
     def test_flags_go_to_chat(self):
         self.assertEqual(self.route("--once", "hi")[1], ["atlas", "--once", "hi"])
         self.assertEqual(self.route("--frontier")[1], ["atlas", "--frontier"])
