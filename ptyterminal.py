@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import atexit
-import fcntl
 import os
-import pty
 import signal
 import struct
 import subprocess
 import sys
-import termios
 import threading
 import uuid
 from pathlib import Path
+
+try:  # POSIX only; Windows has no pty/termios/fcntl
+    import fcntl
+    import pty
+    import termios
+except ImportError:  # pragma: no cover - exercised on Windows
+    fcntl = pty = termios = None
+
+SUPPORTED = pty is not None
 
 import config
 import profiles
@@ -98,6 +104,9 @@ class Session:
 
 
 def create(cwd: str | None = None, cols: int = 100, rows: int = 30) -> dict:
+    if not SUPPORTED:
+        raise RuntimeError("the interactive terminal needs a POSIX system "
+                           "(macOS or Linux)")
     root = Path(workspaces.active()["path"])
     chosen = Path(cwd).expanduser().resolve() if cwd else root
     if not chosen.is_dir():
