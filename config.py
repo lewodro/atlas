@@ -180,6 +180,10 @@ ROOT_DATA = resolve_dir(
 #: itself; an installed package confines to the directory it was started in.
 DEFAULT_WORKSPACE = ROOT if CHECKOUT else Path.cwd()
 
+#: Skills the user installs or forges. The shipped skills/ folder stays
+#: read-only inside the install; this one lives next to the user's data.
+USER_SKILLS = ROOT_DATA / "skills"
+
 # ---------------------------------------------------------------- frontier
 # Optional second tier: a cloud model for the hard questions, while the local
 # model keeps doing the cheap routine work. Leave these blank to disable.

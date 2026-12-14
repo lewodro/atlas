@@ -13,7 +13,10 @@ from pathlib import Path
 import config
 import freshness
 
+#: Shipped skills inside the install (read-only) and user skills next to the
+#: user's data (writable). A user skill with the same id wins.
 SKILLS_DIR = config.ROOT / "skills"
+USER_SKILLS_DIR = config.USER_SKILLS
 CONFIG_FILE = config.ROOT_DATA / "skills.json"
 SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,48}$")
 
@@ -69,29 +72,46 @@ def _parse(path: Path) -> dict:
     }
 
 
+def skill_dirs() -> list[Path]:
+    """User skills first, so they shadow a shipped skill with the same id."""
+    return [USER_SKILLS_DIR, SKILLS_DIR]
+
+
+def skill_path(skill_id: str) -> Path | None:
+    if not SAFE_ID.match(skill_id):
+        return None
+    for base in skill_dirs():
+        path = base / skill_id / "SKILL.md"
+        if path.exists():
+            return path
+    return None
+
+
 def list_skills() -> list[dict]:
     disabled = _disabled()
-    skills = []
-    for folder in sorted(SKILLS_DIR.iterdir()) if SKILLS_DIR.exists() else []:
-        if not folder.is_dir() or not SAFE_ID.match(folder.name):
-            continue
-        skill_file = folder / "SKILL.md"
-        if not skill_file.exists():
-            continue
-        item = _parse(skill_file)
-        if not item:
-            continue
-        item["enabled"] = folder.name not in disabled
-        item.pop("body", None)  # lazy: metadata only
-        skills.append(item)
+    skills: list[dict] = []
+    seen: set[str] = set()
+    for base in skill_dirs():
+        for folder in sorted(base.iterdir()) if base.exists() else []:
+            if (not folder.is_dir() or not SAFE_ID.match(folder.name)
+                    or folder.name in seen):
+                continue
+            skill_file = folder / "SKILL.md"
+            if not skill_file.exists():
+                continue
+            item = _parse(skill_file)
+            if not item:
+                continue
+            seen.add(folder.name)
+            item["enabled"] = folder.name not in disabled
+            item.pop("body", None)  # lazy: metadata only
+            skills.append(item)
     return skills
 
 
 def load_skill(skill_id: str) -> dict | None:
-    if not SAFE_ID.match(skill_id):
-        return None
-    path = SKILLS_DIR / skill_id / "SKILL.md"
-    if not path.exists():
+    path = skill_path(skill_id)
+    if path is None:
         return None
     item = _parse(path)
     if not item:
