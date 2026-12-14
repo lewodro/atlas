@@ -1250,6 +1250,9 @@ def main() -> int:
     args = sys.argv[1:]
     if "--port" in args:
         PORT = int(args[args.index("--port") + 1])
+    # Local-only by default. Containers and deliberately exposed servers set
+    # ATLAS_HOST=0.0.0.0 and must add authentication at the network layer.
+    host = os.getenv("ATLAS_HOST", "127.0.0.1").strip() or "127.0.0.1"
 
     open_browser = "--open" in args
     exit_with_browser = open_browser and "--stay-open" not in args
@@ -1258,7 +1261,7 @@ def main() -> int:
         threading.Timer(1.0, lambda: webbrowser.open(f"http://localhost:{PORT}")).start()
 
     try:
-        server = AtlasHTTPServer(("127.0.0.1", PORT), Handler)
+        server = AtlasHTTPServer((host, PORT), Handler)
     except OSError as exc:
         if exc.errno != errno.EADDRINUSE:
             raise
@@ -1274,7 +1277,10 @@ def main() -> int:
             daemon=True,
         ).start()
 
-    print(f"atlas web · http://localhost:{PORT} · {MODEL}")
+    shown = "localhost" if host in ("127.0.0.1", "0.0.0.0", "::") else host
+    print(f"atlas web · http://{shown}:{PORT} · {MODEL}")
+    if host not in ("127.0.0.1", "::1"):
+        print("  listening on all interfaces · put a VPN or auth proxy in front")
     if exit_with_browser:
         print("  closes automatically with the browser · ctrl-c also stops it")
     else:
