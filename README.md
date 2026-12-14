@@ -103,11 +103,25 @@ Everything else is in `uv.lock`. Nothing is downloaded from this repo except cod
 
 ## Quick start
 
+Install it like any Python tool (macOS, Linux, Windows):
+
+```bash
+uv tool install atlas-harness    # or: pipx install atlas-harness
+atlas web                        # http://localhost:7777
+```
+
+Or work from a checkout:
+
 ```bash
 git clone https://github.com/lewodro/atlas && cd atlas
-uv sync                       # creates .venv, installs openai + numpy
+uv sync                       # creates .venv and installs the atlas command
 cp .env.example .env          # choose runtime + model here
+uv run atlas web
 ```
+
+An installed package keeps your data in `~/.atlas` (override with
+`ATLAS_HOME`); a checkout keeps it in `./data` and `./notes`. Full platform
+notes, Docker and upgrade instructions: [docs/INSTALL.md](docs/INSTALL.md).
 
 Pick a model and install it (Ollama example):
 
@@ -398,7 +412,7 @@ drive, reverse proxy + auth, and running several instances behind one server.
 - [Tools](docs/tools.md) and [research](docs/RESEARCH.md)
 - [Skills](docs/SKILLS.md), [united drive](docs/DRIVE.md) and [FAQ](docs/FAQ.md)
 - [Security](docs/SECURITY.md), [troubleshooting](docs/TROUBLESHOOTING.md), [themes](docs/THEMES.md)
-- [Deployment](docs/DEPLOY.md) — servers, auth, upgrades and rollbacks
+- [Install](docs/INSTALL.md) and [deployment](docs/DEPLOY.md) — package, Docker, servers, auth, upgrades
 
 ## Privacy & security
 
