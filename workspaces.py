@@ -30,8 +30,8 @@ def _initial_path() -> Path:
             raw = json.loads(LEGACY_TOOLS.read_text()).get("workspace", "")
         except (OSError, ValueError):
             pass
-    path = Path(raw).expanduser().resolve() if raw else config.ROOT
-    return path if path.is_dir() else config.ROOT
+    path = Path(raw).expanduser().resolve() if raw else config.DEFAULT_WORKSPACE
+    return path if path.is_dir() else config.DEFAULT_WORKSPACE
 
 
 def _load() -> dict:
