@@ -23,7 +23,9 @@ import profiles
 import toolpolicy
 
 DB = config.ROOT_DATA / "atlas.db"
-SKILLS = config.ROOT / "skills"
+#: User-installed recipes go next to user data, never into the read-only
+#: shipped skills folder inside the installation.
+SKILLS = config.USER_SKILLS
 MIN_SCORE = 0.75
 _REDACT = {"content", "note", "api_key", "text"}
 
