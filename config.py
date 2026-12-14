@@ -15,7 +15,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent
+
+#: Where a user's own data lives when Atlas is installed as a package. A
+#: source checkout keeps using ./data and ./notes, so development never
+#: mixes with real chats. Override everything with ATLAS_HOME / the specific
+#: directory variables below.
+HOME = Path(os.getenv("ATLAS_HOME", "~/.atlas")).expanduser()
+
+#: True when this code runs from a git checkout (developer mode).
+CHECKOUT = (ROOT / "pyproject.toml").is_file() and (ROOT / ".git").exists()
 
 
 def load_env(path: Path = ROOT / ".env") -> None:
@@ -30,7 +39,18 @@ def load_env(path: Path = ROOT / ".env") -> None:
         os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
 
 
-load_env()
+# Later files never override earlier ones: an explicit environment variable
+# always wins, then the checkout's .env, then ~/.atlas/.env, then the cwd.
+for _env_file in (ROOT / ".env", HOME / ".env", Path.cwd() / ".env"):
+    load_env(_env_file)
+
+
+def resolve_dir(explicit: str | None, root: Path, home: Path,
+                checkout: bool, name: str) -> Path:
+    """Explicit setting, else the checkout, else the user's home directory."""
+    if explicit and str(explicit).strip():
+        return Path(str(explicit).strip()).expanduser()
+    return (root if checkout else home) / name
 
 
 def _clean(value: str | None, default: str = "") -> str:
@@ -148,10 +168,17 @@ OLLAMA_URL = PROVIDERS["ollama"]["native_url"]
 # conventional <vault>/Atlas/Memory folder.
 _vault = os.getenv("ATLAS_VAULT", "").strip()
 _notes = os.getenv("ATLAS_NOTES_DIR", "").strip()
-ROOT_NOTES = Path(_notes).expanduser() if _notes else (
-    Path(_vault).expanduser() / "Atlas" / "Memory" if _vault else ROOT / "notes"
+ROOT_NOTES = (
+    Path(_vault).expanduser() / "Atlas" / "Memory" if _vault
+    else resolve_dir(_notes, ROOT, HOME, CHECKOUT, "notes")
 )
-ROOT_DATA = Path(os.getenv("ATLAS_DATA_DIR", str(ROOT / "data"))).expanduser()
+ROOT_DATA = resolve_dir(
+    os.getenv("ATLAS_DATA_DIR"), ROOT, HOME, CHECKOUT, "data"
+)
+
+#: Default confinement root for the file tools. A checkout confines to
+#: itself; an installed package confines to the directory it was started in.
+DEFAULT_WORKSPACE = ROOT if CHECKOUT else Path.cwd()
 
 # ---------------------------------------------------------------- frontier
 # Optional second tier: a cloud model for the hard questions, while the local
