@@ -50,8 +50,6 @@ GROUPS: dict[str, str | None] = {
     "web": "server",
     "serve": "server",
     "check": "check",
-    "today": "activity",
-    "scan": "activity",
     "sleep": "consolidate",
     "bench": "bench",
     "eval": "eval",
@@ -97,6 +95,17 @@ def _route(argv: list[str]) -> tuple[Path, list[str]]:
 
     if first == "test":
         return HERE / "tests", rest
+
+    # Short aliases kept from the original shell launcher.
+    if first in ("notes", "remember", "search"):
+        flag = {"notes": ["--stats"], "remember": ["--remember"]}.get(first, [])
+        return _origin("memory"), [*flag, *rest]
+    if first == "use":
+        return _origin("models"), ["--use", *rest]
+    if first == "seed":
+        return _origin("seed"), rest
+    if first in ("today", "scan"):
+        return _origin("activity"), ["--scan", *rest]
 
     if first in GROUPS:
         module = GROUPS[first]
