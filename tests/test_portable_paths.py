@@ -42,8 +42,8 @@ class DataRoots(unittest.TestCase):
                 custom)
 
     def test_home_defaults_to_dot_atlas(self):
-        with patch.dict(os.environ, {"ATLAS_HOME": ""}, clear=False):
-            self.assertEqual(config.HOME.name, ".atlas")
+        self.assertEqual(config.home_dir(""), Path("~/.atlas").expanduser())
+        self.assertEqual(config.home_dir("/srv/atlas"), Path("/srv/atlas"))
 
 
 class Workspace(unittest.TestCase):
