@@ -100,7 +100,9 @@ def deps():
 
 
 def env_file():
-    path = config.ROOT / ".env"
+    path = next((p for p in (config.ROOT / ".env", config.HOME / ".env",
+                             Path.cwd() / ".env") if p.exists()),
+                config.ROOT / ".env")
     if not path.exists():
         return ("no .env (defaults work, but copy it to choose a model): "
                 "`cp .env.example .env`", "warn")

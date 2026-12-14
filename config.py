@@ -21,7 +21,12 @@ ROOT = Path(__file__).resolve().parent
 #: source checkout keeps using ./data and ./notes, so development never
 #: mixes with real chats. Override everything with ATLAS_HOME / the specific
 #: directory variables below.
-HOME = Path(os.getenv("ATLAS_HOME", "~/.atlas")).expanduser()
+def home_dir(value: str | None = None) -> Path:
+    """ATLAS_HOME, or ~/.atlas when unset or empty."""
+    return Path(value or os.getenv("ATLAS_HOME") or "~/.atlas").expanduser()
+
+
+HOME = home_dir()
 
 #: True when this code runs from a git checkout (developer mode).
 CHECKOUT = (ROOT / "pyproject.toml").is_file() and (ROOT / ".git").exists()
