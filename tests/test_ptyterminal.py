@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 import ptyterminal  # noqa: E402
 
 
+@unittest.skipUnless(ptyterminal.SUPPORTED, "interactive PTY needs a POSIX system")
 class TerminalPTY(unittest.TestCase):
     def test_shell_streams_external_cli_and_ctrl_c(self):
         with tempfile.TemporaryDirectory() as tmp:
