@@ -19,6 +19,7 @@
 | `DRIVE.md` | the united drive, handoffs and `WINNER.md` |
 | `RESEARCH.md` | the budgeted, validated research loop |
 | `DEPLOY.md` | servers, auth, multiple instances, upgrades |
+| `INSTALL.md` | pip/uv/pipx, Windows, Docker, data locations, publishing |
 
 ## Recording the demo GIF
 
