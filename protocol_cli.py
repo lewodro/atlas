@@ -1,0 +1,305 @@
+"""`atlas model`, `atlas agent`, `atlas payment`, `atlas receipt`.
+
+This module is the command surface for the Atlas protocol. It deliberately
+uses only the standard library plus the protocol package, so provenance and
+payment checks work without the web UI, an LLM or a running Ollama.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import sys
+from pathlib import Path
+
+from protocol import keys as keymod
+from protocol import manifest as manifestmod
+from protocol import paths
+from protocol.cas import Store
+from protocol.registry import Registry
+
+DEFAULT_WEIGHT_PATTERNS = (
+    "*.safetensors", "*.gguf", "*.bin",
+    "config.json", "tokenizer.json", "tokenizer.model",
+    "generation_config.json",
+)
+
+
+def _emit(data, as_json: bool, human: str | None = None) -> None:
+    if as_json:
+        print(json.dumps(data, indent=2, sort_keys=True))
+    else:
+        print(human if human is not None else json.dumps(data, indent=2, sort_keys=True))
+
+
+def _expand(directory: Path, patterns: list[str], exclude: set[str]) -> list[str]:
+    found: list[str] = []
+    for pattern in patterns:
+        if any(char in pattern for char in "*?["):
+            matches = glob.glob(str(directory / pattern), recursive="**" in pattern)
+        else:
+            candidate = directory / pattern
+            matches = [str(candidate)] if candidate.exists() else []
+        for match in matches:
+            path = Path(match)
+            if not path.is_file():
+                continue
+            relative = path.relative_to(directory).as_posix()
+            if relative in exclude or relative in found:
+                continue
+            found.append(relative)
+    return sorted(found)
+
+
+def _parse_locations(values: list[str]) -> list[dict]:
+    rows = []
+    for value in values:
+        if "=" not in value:
+            raise SystemExit(f"--location expects KIND=URI, got {value!r}")
+        kind, uri = value.split("=", 1)
+        rows.append({"kind": kind.strip(), "uri": uri.strip()})
+    return rows
+
+
+# ------------------------------------------------------------------ model
+
+def cmd_model_hash(args) -> int:
+    results = []
+    for pattern in args.paths:
+        for match in glob.glob(pattern):
+            path = Path(match)
+            if not path.is_file():
+                continue
+            digest, size = manifestmod.hash_and_size(path)
+            results.append({"path": str(path), "size": size, "sha256": digest})
+    if not results:
+        print("no files matched", file=sys.stderr)
+        return 2
+    for row in results:
+        if args.json:
+            continue
+        print(f"{row['sha256']}  {row['size']:>12}  {row['path']}")
+    if args.json:
+        print(json.dumps(results, indent=2))
+    return 0
+
+
+def cmd_model_keygen(args) -> int:
+    directory = Path(args.directory).expanduser() if args.directory else None
+    keypair = keymod.Keypair.generate()
+    try:
+        path = keypair.save(args.name, directory)
+    except FileExistsError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps({
+        "name": args.name,
+        "path": str(path),
+        "public_key": keypair.public_key,
+        "key_id": keypair.key_id,
+        "address": keypair.address,
+        "note": "The private key stays in this file. Never paste it into a model prompt.",
+    }, indent=2))
+    return 0
+
+
+def cmd_model_manifest(args) -> int:
+    directory = Path(args.directory).expanduser().resolve()
+    exclude = set(args.exclude or [])
+    weights = _expand(directory, args.weights or list(DEFAULT_WEIGHT_PATTERNS), exclude)
+    adapters = _expand(directory, args.adapters, exclude) if args.adapters else []
+    if not weights:
+        print("no weight files found; pass --weights", file=sys.stderr)
+        return 2
+    try:
+        document = manifestmod.build(
+            directory,
+            model_id=args.model_id,
+            release=args.release,
+            weights=weights,
+            adapters=adapters,
+            base_model={
+                "id": args.base_model,
+                "revision": args.base_revision,
+                "license": args.base_license,
+            },
+            architecture=args.architecture,
+            parameters=args.parameters,
+            quantization=args.quantization,
+            license=args.license,
+            locations=_parse_locations(args.location or []),
+            dataset_commitment=args.dataset_commitment,
+            evaluation_commitment=args.evaluation_commitment,
+            created_at=args.created_at,
+            previous=args.previous,
+            metadata=json.loads(args.metadata) if args.metadata else None,
+        )
+    except manifestmod.ManifestError as exc:
+        print(f"manifest: {exc}", file=sys.stderr)
+        return 2
+    signed = False
+    if not args.no_sign:
+        try:
+            keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
+        except (FileNotFoundError, PermissionError) as exc:
+            print(f"signing key: {exc}", file=sys.stderr)
+            return 2
+        document = manifestmod.sign(document, keypair)
+        signed = True
+    out = Path(args.out).expanduser() if args.out else directory / "atlas-manifest.json"
+    manifestmod.dump(document, out)
+    Registry().add_manifest(document)
+    print(json.dumps({
+        "ok": True,
+        "manifest": str(out),
+        "signed": signed,
+        "release_id": document["release_id"],
+        "artifact_root": document["artifact_root"],
+        "commitment": manifestmod.commitment(document),
+        "weights": len(document["weights"]),
+        "adapters": len(document["adapters"]),
+    }, indent=2))
+    return 0
+
+
+def cmd_model_verify(args) -> int:
+    path = Path(args.manifest).expanduser()
+    try:
+        document = manifestmod.load(path)
+    except (OSError, ValueError) as exc:
+        _emit({"ok": False, "reason": str(exc)}, args.json)
+        return 1
+    directory = Path(args.directory).expanduser() if args.directory else None
+    result = manifestmod.verify_manifest(
+        document, directory, require_signature=not args.allow_unsigned,
+    )
+    result["manifest"] = str(path)
+    if args.json:
+        _emit(result, True)
+    else:
+        print("verified" if result["ok"] else "FAILED")
+        for key in ("release_id", "artifact_root", "commitment", "checked", "reason"):
+            if key in result:
+                print(f"  {key}: {result[key]}")
+    return 0 if result["ok"] else 1
+
+
+def cmd_model_list(args) -> int:
+    rows = Registry().manifests()
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("no local manifests yet; create one with `atlas model manifest`")
+        return 0
+    for row in rows:
+        print(f"{row['release_id']}  {row['model_id']}@{row['release']}  "
+              f"{row['license']}  {row['created_at']}")
+    return 0
+
+
+def cmd_model_show(args) -> int:
+    document = Registry().get_manifest(args.release_id)
+    if not document:
+        print(f"unknown release: {args.release_id}", file=sys.stderr)
+        return 1
+    print(json.dumps(document, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_model_store(args) -> int:
+    store = Store(paths.cas_dir())
+    if args.action == "stats":
+        print(json.dumps(store.stats(), indent=2))
+        return 0
+    if args.action == "add":
+        for pattern in args.paths:
+            for match in glob.glob(pattern):
+                digest, size = store.add_file(match)
+                print(f"{digest}  {size:>12}  {match}")
+        return 0
+    print("usage: atlas model store {stats|add}", file=sys.stderr)
+    return 2
+
+
+# ------------------------------------------------------------------ parser
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="atlas", description="Atlas protocol commands")
+    groups = parser.add_subparsers(dest="group", required=True)
+
+    model = groups.add_parser("model", help="model artifacts and manifests")
+    actions = model.add_subparsers(dest="action", required=True)
+
+    hash_cmd = actions.add_parser("hash", help="streaming SHA-256 of files")
+    hash_cmd.add_argument("paths", nargs="+")
+    hash_cmd.add_argument("--json", action="store_true")
+    hash_cmd.set_defaults(func=cmd_model_hash)
+
+    keygen = actions.add_parser("keygen", help="create an Ed25519 publisher key")
+    keygen.add_argument("--name", default="publisher")
+    keygen.add_argument("--directory")
+    keygen.set_defaults(func=cmd_model_keygen)
+
+    make = actions.add_parser("manifest", help="hash a model directory and sign a manifest")
+    make.add_argument("directory")
+    make.add_argument("--model-id", required=True)
+    make.add_argument("--release", required=True)
+    make.add_argument("--weights", nargs="*")
+    make.add_argument("--adapters", nargs="*")
+    make.add_argument("--exclude", nargs="*")
+    make.add_argument("--base-model", required=True)
+    make.add_argument("--base-revision", default="main")
+    make.add_argument("--base-license", default="")
+    make.add_argument("--architecture", required=True)
+    make.add_argument("--parameters", type=int, required=True)
+    make.add_argument("--quantization", default="none")
+    make.add_argument("--license", required=True)
+    make.add_argument("--dataset-commitment")
+    make.add_argument("--evaluation-commitment")
+    make.add_argument("--location", action="append")
+    make.add_argument("--previous")
+    make.add_argument("--created-at")
+    make.add_argument("--metadata", help="JSON object with extra non-secret metadata")
+    make.add_argument("--key", default="publisher")
+    make.add_argument("--key-dir")
+    make.add_argument("--no-sign", action="store_true")
+    make.add_argument("--out")
+    make.set_defaults(func=cmd_model_manifest)
+
+    verify = actions.add_parser("verify", help="verify a manifest and its artifacts")
+    verify.add_argument("manifest")
+    verify.add_argument("--dir", dest="directory")
+    verify.add_argument("--allow-unsigned", action="store_true")
+    verify.add_argument("--json", action="store_true")
+    verify.set_defaults(func=cmd_model_verify)
+
+    listing = actions.add_parser("list", help="local manifests")
+    listing.add_argument("--json", action="store_true")
+    listing.set_defaults(func=cmd_model_list)
+
+    show = actions.add_parser("show", help="print one manifest")
+    show.add_argument("release_id")
+    show.set_defaults(func=cmd_model_show)
+
+    store = actions.add_parser("store", help="content-addressed artifact store")
+    store.add_argument("store_command", nargs="?", default="stats",
+                       choices=["stats", "add"])
+    store.add_argument("paths", nargs="*")
+    store.set_defaults(func=cmd_model_store)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.group == "model" and args.action == "store":
+        args.action = args.store_command
+    return int(args.func(args) or 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
