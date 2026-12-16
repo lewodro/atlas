@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Iterable
@@ -79,9 +80,15 @@ class Store:
         fd, temporary = tempfile.mkstemp(dir=target.parent, prefix=".download-")
         os.close(fd)
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(request, timeout=timeout) as response, open(temporary, "wb") as out:
-                shutil.copyfileobj(response, out, length=1024 * 1024)
+            parsed = urllib.parse.urlparse(url)
+            if parsed.scheme in ("", "file"):
+                source = Path(urllib.parse.unquote(parsed.path) if parsed.scheme == "file" else url)
+                with source.open("rb") as handle, open(temporary, "wb") as out:
+                    shutil.copyfileobj(handle, out, length=1024 * 1024)
+            else:
+                request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                with urllib.request.urlopen(request, timeout=timeout) as response, open(temporary, "wb") as out:
+                    shutil.copyfileobj(response, out, length=1024 * 1024)
             actual = sha256_file(temporary)
             if actual != digest:
                 raise StoreError(
