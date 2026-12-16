@@ -32,3 +32,8 @@ venv/
 contracts/out/
 contracts/cache/
 contracts/broadcast/
+
+# build reports and browser test artifacts
+/dist/
+/test-results/
+/playwright-report/

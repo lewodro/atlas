@@ -2,14 +2,36 @@
   "private": true,
   "scripts": {
     "build:terminal": "esbuild web/terminal.js --bundle --format=iife --outfile=web/vendor/terminal.bundle.js",
-    "desktop": "electron desktop/main.cjs"
+    "desktop": "electron desktop/main.cjs",
+    "build": "npm run typecheck && node scripts/build-personal.mjs && npm run build:terminal",
+    "typecheck": "tsc --noEmit",
+    "test:web": "playwright test",
+    "check:frontend": "npm run typecheck",
+    "lint": "prettier --check web/personal scripts/build-personal.mjs tsconfig.json"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
-    "@xterm/xterm": "^6.0.0"
+    "@xterm/xterm": "^6.0.0",
+    "katex": "^0.19.1",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/katex": "^0.16.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "electron": "^45.5.0",
-    "esbuild": "^0.27.0"
+    "esbuild": "^0.28.2",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "katex": "^0.19.1"
   }
 }
