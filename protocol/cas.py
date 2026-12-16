@@ -111,7 +111,8 @@ class Store:
         base = Path(destination)
         base.mkdir(parents=True, exist_ok=True)
         written = 0
-        for record in [*manifest["weights"], *manifest.get("adapters", [])]:
+        for record in [*manifest["weights"], *manifest.get("adapters", []),
+                       *manifest.get("extras", [])]:
             digest = record["sha256"]
             relative = _safe_relpath(record["path"])
             if not self.has(digest):

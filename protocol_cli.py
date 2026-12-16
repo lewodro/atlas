@@ -417,6 +417,7 @@ def cmd_model_manifest(args) -> int:
     exclude = set(args.exclude or [])
     weights = _expand(directory, args.weights or list(DEFAULT_WEIGHT_PATTERNS), exclude)
     adapters = _expand(directory, args.adapters, exclude) if args.adapters else []
+    extras = _expand(directory, args.extra, exclude) if args.extra else []
     if not weights:
         print("no weight files found; pass --weights", file=sys.stderr)
         return 2
@@ -427,6 +428,7 @@ def cmd_model_manifest(args) -> int:
             release=args.release,
             weights=weights,
             adapters=adapters,
+            extras=extras,
             base_model={
                 "id": args.base_model,
                 "revision": args.base_revision,
@@ -467,6 +469,7 @@ def cmd_model_manifest(args) -> int:
         "commitment": manifestmod.commitment(document),
         "weights": len(document["weights"]),
         "adapters": len(document["adapters"]),
+        "extras": len(document.get("extras", [])),
     }, indent=2))
     return 0
 
@@ -520,11 +523,14 @@ def cmd_model_publish(args) -> int:
     document = manifestmod.load(Path(args.manifest).expanduser())
     keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
     adapter = get_adapter(args.chain)
+    options = {}
+    if args.chain == "ethereum":
+        options["registry"] = getattr(args, "registry", None)
     try:
         publication = adapter.publish(
             document, keypair, network=args.network, rpc_url=args.rpc_url,
             allow_mainnet=args.allow_mainnet, confirm=not args.no_confirm,
-            registry=getattr(args, "registry", None),
+            **options,
         )
     except Exception as exc:
         print(f"publish failed: {exc}", file=sys.stderr)
@@ -538,11 +544,13 @@ def cmd_model_publish(args) -> int:
 def cmd_model_check(args) -> int:
     adapter = get_adapter(args.chain)
     document = manifestmod.load(Path(args.manifest).expanduser()) if args.manifest else None
+    options = {}
+    if args.chain == "ethereum":
+        options["registry"] = getattr(args, "registry", None)
     try:
         result = adapter.verify_publication(
             args.tx, network=args.network, rpc_url=args.rpc_url,
-            allow_mainnet=args.allow_mainnet, document=document,
-            registry=getattr(args, "registry", None),
+            allow_mainnet=args.allow_mainnet, document=document, **options,
         )
     except Exception as exc:
         print(f"verification failed: {exc}", file=sys.stderr)
@@ -736,6 +744,8 @@ def build_parser() -> argparse.ArgumentParser:
     make.add_argument("--release", required=True)
     make.add_argument("--weights", nargs="*")
     make.add_argument("--adapters", nargs="*")
+    make.add_argument("--extra", action="append",
+                      help="additional distributed files (globs); repeatable")
     make.add_argument("--exclude", nargs="*")
     make.add_argument("--base-model", required=True)
     make.add_argument("--base-revision", default="main")

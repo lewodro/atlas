@@ -159,6 +159,29 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(manifest.commitment(signed),
                              canonical.sha256_bytes(manifest.signing_payload(signed)))
 
+    def test_extras_are_committed_and_verified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _model_dir(Path(tmp))
+            (root / "model-card.md").write_text("# card\n", encoding="utf-8")
+            doc = manifest.build(
+                root, model_id="atlas-genesis", release="0.1.0",
+                weights=["model-00001.safetensors"],
+                extras=["model-card.md"],
+                base_model={"id": "base", "revision": "main", "license": "apache-2.0"},
+                architecture="qwen2", parameters=1000, quantization="4bit",
+                license="apache-2.0",
+            )
+            self.assertEqual([record["path"] for record in doc["extras"]],
+                             ["model-card.md"])
+            self.assertEqual(doc["artifact_root"],
+                             canonical.artifact_root([*doc["weights"], *doc["extras"]]))
+            signed = manifest.sign(doc, keys.Keypair.generate())
+            self.assertTrue(manifest.verify_artifacts(signed, root)["ok"])
+            (root / "model-card.md").write_text("# tampered\n", encoding="utf-8")
+            result = manifest.verify_artifacts(signed, root)
+            self.assertFalse(result["ok"])
+            self.assertIn("model-card.md", result["reason"])
+
     def test_one_byte_change_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = _model_dir(Path(tmp))

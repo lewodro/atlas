@@ -103,6 +103,7 @@ def build(
     release: str,
     weights: Iterable[str],
     adapters: Iterable[str] = (),
+    extras: Iterable[str] = (),
     base_model: dict,
     architecture: str,
     parameters: int,
@@ -118,9 +119,10 @@ def build(
     """Build an unsigned manifest from real files on disk."""
     weight_records = entries(directory, weights)
     adapter_records = entries(directory, adapters)
+    extra_records = entries(directory, extras)
     if not weight_records:
         raise ManifestError("a manifest needs at least one weight file")
-    root = artifact_root([*weight_records, *adapter_records])
+    root = artifact_root([*weight_records, *adapter_records, *extra_records])
     manifest: dict[str, Any] = {
         "schema": SCHEMA,
         "protocol_version": PROTOCOL_VERSION,
@@ -136,6 +138,7 @@ def build(
         "config_sha256": _find_sha(weight_records, ("config.json",)),
         "weights": weight_records,
         "adapters": adapter_records,
+        "extras": extra_records,
         "artifact_root": root,
         "dataset_commitment": dataset_commitment,
         "evaluation_commitment": evaluation_commitment,
@@ -210,12 +213,15 @@ def validate(manifest: dict) -> None:
         raise ManifestError("locations must be a list")
     weights = manifest.get("weights")
     adapters = manifest.get("adapters", [])
+    extras = manifest.get("extras", [])
     if not isinstance(weights, list) or not weights:
         raise ManifestError("weights must be a non-empty list")
     if not isinstance(adapters, list):
         raise ManifestError("adapters must be a list")
+    if not isinstance(extras, list):
+        raise ManifestError("extras must be a list")
     seen: set[str] = set()
-    for record in [*weights, *adapters]:
+    for record in [*weights, *adapters, *extras]:
         if not isinstance(record, dict):
             raise ManifestError("artifact records must be objects")
         for key in ("path", "size", "sha256"):
@@ -231,7 +237,7 @@ def validate(manifest: dict) -> None:
             raise ManifestError(f"invalid sha256 for {record['path']}")
         if not isinstance(record["size"], int) or record["size"] < 0:
             raise ManifestError(f"invalid size for {record['path']}")
-    expected = artifact_root([*weights, *adapters])
+    expected = artifact_root([*weights, *adapters, *extras])
     if manifest["artifact_root"] != expected:
         raise ManifestError("artifact_root does not match the artifact records")
     if manifest["release_id"] != release_id(
@@ -255,7 +261,8 @@ def verify_artifacts(manifest: dict, directory: str | Path) -> dict:
     validate(manifest)
     base = Path(directory)
     checked = 0
-    for record in [*manifest["weights"], *manifest.get("adapters", [])]:
+    for record in [*manifest["weights"], *manifest.get("adapters", []),
+                   *manifest.get("extras", [])]:
         full = base / record["path"]
         if not full.is_file():
             return {"ok": False, "reason": f"missing: {record['path']}", "checked": checked}

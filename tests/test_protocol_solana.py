@@ -65,7 +65,7 @@ class CommitmentMemoTests(unittest.TestCase):
             doc, keypair = _document(Path(tmp))
             payload = solana.commitment_memo(doc, keypair)
             self.assertTrue(solana.verify_commitment_memo(payload))
-            self.assertEqual(payload["release_id"], doc["release_id"])
+            self.assertEqual(payload["rel"], doc["release_id"])
             self.assertEqual(len(solana.canonical_text(payload).encode()), len(
                 json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()))
 
