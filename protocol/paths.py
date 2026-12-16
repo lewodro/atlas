@@ -33,6 +33,9 @@ def protocol_dir() -> Path:
 
 
 def key_dir() -> Path:
+    explicit = os.getenv("ATLAS_KEY_DIR", "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
     path = protocol_dir() / "keys"
     path.mkdir(parents=True, exist_ok=True)
     return path

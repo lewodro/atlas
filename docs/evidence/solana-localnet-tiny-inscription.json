@@ -5,22 +5,22 @@
     "sha256": "4f0850f3c5cf20ef6f47040d626372b4550da724cab7836261a9771403ee5ca5"
   },
   "chunk_signatures": [
-    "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"
+    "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"
   ],
   "claim": "The actual int8 parameters of atlas-genesis-tiny-0.1 are stored in Solana memo transactions on a local validator and were reconstructed byte for byte.",
   "genesis_hash": "vJTj2bC7DojSbMgVa61gUJZGk6nCtGhTogw7PB19DUk",
   "index": {
-    "at": 1797388208,
+    "at": 1797411101,
     "bytes": 2916,
     "cb": 288,
     "id": "4f0850f3c5cf20ef6f47040d626372b4550da724cab7836261a9771403ee5ca5",
@@ -31,8 +31,9 @@
     "pub": "BMuoKq6t9STyhw5MeUfF9kYV6GKycCiSZJtafUyySajn",
     "rel": "atlas-genesis-tiny-0.1",
     "root": "7242bc42aa6b3c563695940f83c1fd9fed49e3f1e184d9da03de2d5d1cf5296c",
-    "sig": "JdFtTAAyoFs5Mzy0VXFKZCviXYFHTjLKHicJJ07QG7XQ3Ski267v4bu0R6aR/wYP8I9L8ZdhSAE4kaX3nvu9BQ=="
+    "sig": "67EzqjJ3ZLXXJpnTuv0fn3o6DaLMWReYMMvrDhElZNvrTKQXE15fA7b8yYlbvzLFurprAHyvHZhOEGav69OsBA=="
   },
+  "index_signature": "3X3Sij7H26H96rixDor3nzM8kkEHhDUERMRRo5PrADsGa4TSJyisohtegEsEZc26N5ji5JqW1NHcWLTnd4aXWV2U",
   "inscription": {
     "bytes": 2916,
     "chunks": 11,
@@ -46,19 +47,22 @@
     "release_id": "atlas-genesis-tiny-0.1"
   },
   "level": "C",
-  "network": "localnet (solana-test-validator 4.4.2, isolated ledger)",
+  "network": "localnet (solana-test-validator 4.4.2)",
   "not_claimed": "This is a local test validator, not devnet or mainnet. It demonstrates the mechanism, not a public immutable record.",
-  "note_on_retries": "An earlier attempt sent the same chunks and failed only on the oversized index memo. Identical duplicate chunks are treated as idempotent during reconstruction; the signatures above are from the successful set.",
+  "note": "The validator was restarted during the sprint and its transaction history was not retained, so the inscription was re-sent. The artifact bytes, and therefore the inscription id, are unchanged.",
   "publisher": "BMuoKq6t9STyhw5MeUfF9kYV6GKycCiSZJtafUyySajn",
-  "tiny_model": {
-    "metrics": {
-      "final_loss": 0.0802,
-      "quantized_test_accuracy": 0.9258,
-      "test_accuracy": 0.9277,
-      "train_accuracy": 0.9763
-    },
+  "reconstruction": {
+    "matches_file": true,
     "reencoded_exactly": true,
-    "schema": "atlas.tiny-model/1",
-    "task": "XOR of bits 0, 8, 16, 24 of a 32-bit input"
+    "tiny_model": {
+      "metrics": {
+        "final_loss": 0.0802,
+        "quantized_test_accuracy": 0.9258,
+        "test_accuracy": 0.9277,
+        "train_accuracy": 0.9763
+      },
+      "schema": "atlas.tiny-model/1",
+      "task": "XOR of bits 0, 8, 16, 24 of a 32-bit input"
+    }
   }
 }
