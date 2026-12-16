@@ -12,6 +12,9 @@ Routes
     GET    /api/stats              notes, sessions, model
     GET    /api/sessions           list
     POST   /api/sessions           create
+    GET    /protocol              protocol workspace (Studio)
+    GET    /api/protocol/overview  keys, manifests, publications, invoices, receipts
+    GET    /api/protocol/doctor    environment checks (optional ?chain=&network=&rpc_url=)
     GET    /api/sessions/<id>      one session + its messages
     PATCH  /api/sessions/<id>      rename / change mode
     DELETE /api/sessions/<id>
@@ -613,6 +616,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(WEB / path.lstrip("/"))
             if path in {"/vendor/terminal.bundle.js", "/vendor/terminal.bundle.css"}:
                 return self._file(WEB / path.lstrip("/"))
+            if path == "/protocol":
+                return self._file(WEB / "protocol.html")
+            if path == "/api/protocol/overview":
+                from protocol import studio
+                return self._json(studio.overview())
+            if path == "/api/protocol/doctor":
+                from protocol import studio
+                query = parse_qs(urlparse(self.path).query)
+                return self._json(studio.doctor(
+                    chain=(query.get("chain") or [None])[0],
+                    network=(query.get("network") or [None])[0],
+                    rpc_url=(query.get("rpc_url") or [None])[0],
+                ))
             if path == "/api/stats":
                 current = models.load()
                 return self._json({
