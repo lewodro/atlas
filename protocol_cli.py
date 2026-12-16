@@ -802,6 +802,37 @@ def cmd_receipt_show(args) -> int:
     return 0
 
 
+# ------------------------------------------------------------------ doctor
+
+def cmd_doctor(args) -> int:
+    from protocol import studio
+    result = studio.doctor(chain=args.chain, network=args.network,
+                           rpc_url=args.rpc_url)
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        print(f"protocol dir: {result['protocol_dir']}")
+        for check in result["checks"]:
+            print(f"  {check['status']:<4}  {check['name']:<22} {check['detail']}")
+        print("ok" if result["ok"] else "problems found")
+    return 0 if result["ok"] else 1
+
+
+def cmd_receipt_list(args) -> int:
+    from protocol import studio
+    rows = studio.receipts()
+    if args.json:
+        print(json.dumps(rows, indent=2, sort_keys=True))
+        return 0
+    if not rows:
+        print("no saved receipts")
+        return 0
+    for row in rows:
+        print(f"{row.get('receipt_id') or row['file']}  {row.get('status', '?'):<7} "
+              f"{row.get('model_commitment', '')[:16]}  {row.get('created_at', '')}")
+    return 0
+
+
 # ------------------------------------------------------------------ parser
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1109,6 +1140,17 @@ def build_parser() -> argparse.ArgumentParser:
     show_receipt = receipt_actions.add_parser("show", help="print a receipt")
     show_receipt.add_argument("receipt")
     show_receipt.set_defaults(func=cmd_receipt_show)
+
+    list_receipts = receipt_actions.add_parser("list", help="saved receipts")
+    list_receipts.add_argument("--json", action="store_true")
+    list_receipts.set_defaults(func=cmd_receipt_list)
+
+    doctor = groups.add_parser("doctor", help="check the local protocol environment")
+    doctor.add_argument("--chain", choices=("solana", "ethereum", "bitcoin"))
+    doctor.add_argument("--network")
+    doctor.add_argument("--rpc-url")
+    doctor.add_argument("--json", action="store_true")
+    doctor.set_defaults(func=cmd_doctor)
 
     return parser
 
