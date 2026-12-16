@@ -719,6 +719,89 @@ def cmd_model_store(args) -> int:
     return 2
 
 
+# ------------------------------------------------------------------ receipt
+
+def _hash_arg(value: str | None, file: str | None, name: str) -> str | None:
+    from protocol import receipts
+    if value and file:
+        raise SystemExit(f"pass --{name}-hash or --{name}-file, not both")
+    if value:
+        return value
+    if file:
+        return receipts.hash_file(Path(file).expanduser())
+    return None
+
+
+def _tool_call(spec: str) -> dict:
+    from protocol import receipts
+    parts = spec.split(":", 2)
+    if len(parts) < 1 or not parts[0]:
+        raise SystemExit("--tool needs NAME[:ARGUMENTS_FILE[:RESULT_FILE]]")
+    record = {"name": parts[0]}
+    if len(parts) > 1 and parts[1]:
+        record["arguments_hash"] = receipts.hash_file(Path(parts[1]).expanduser())
+    if len(parts) > 2 and parts[2]:
+        record["result_hash"] = receipts.hash_file(Path(parts[2]).expanduser())
+    return record
+
+
+def cmd_receipt_create(args) -> int:
+    from protocol import receipts
+    document = manifestmod.load(Path(args.manifest).expanduser())
+    keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
+    try:
+        receipt = receipts.build(
+            model=document, keypair=keypair,
+            input_hash=_hash_arg(args.input_hash, args.input_file, "input"),
+            output_hash=_hash_arg(args.output_hash, args.output_file, "output"),
+            tool_calls=[_tool_call(spec) for spec in args.tool or []],
+            status=args.status, error=args.error,
+            started_at=args.started_at, finished_at=args.finished_at,
+            agent_id=args.agent_id,
+        )
+        signed = receipts.sign(receipt, keypair)
+    except receipts.ReceiptError as exc:
+        print(f"receipt: {exc}", file=sys.stderr)
+        return 2
+    text = receipts.to_json(signed)
+    if args.out:
+        target = Path(args.out).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        print(json.dumps({"ok": True, "receipt": str(target),
+                          "receipt_id": signed["receipt_id"],
+                          "input_sha256": signed["execution"]["input_sha256"],
+                          "output_sha256": signed["execution"]["output_sha256"]},
+                         indent=2))
+    else:
+        print(text, end="")
+    return 0
+
+
+def cmd_receipt_verify(args) -> int:
+    from protocol import receipts
+    try:
+        receipt = receipts.load(Path(args.receipt).expanduser())
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"ok": False, "reason": str(exc)}, indent=2))
+        return 1
+    document = manifestmod.load(Path(args.manifest).expanduser()) if args.manifest else None
+    result = receipts.verify_receipt(receipt, document)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["ok"] else 1
+
+
+def cmd_receipt_show(args) -> int:
+    from protocol import receipts
+    try:
+        receipt = receipts.load(Path(args.receipt).expanduser())
+    except (OSError, ValueError) as exc:
+        print(f"receipt: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(receipt, indent=2, sort_keys=True))
+    return 0
+
+
 # ------------------------------------------------------------------ parser
 
 def build_parser() -> argparse.ArgumentParser:
@@ -993,6 +1076,39 @@ def build_parser() -> argparse.ArgumentParser:
     cancel.add_argument("invoice_id")
     cancel.add_argument("--reason", default="cancelled by operator")
     cancel.set_defaults(func=cmd_payment_cancel)
+
+    receipt = groups.add_parser("receipt", help="signed execution receipts")
+    receipt_actions = receipt.add_subparsers(dest="action", required=True)
+
+    make_receipt = receipt_actions.add_parser(
+        "create", help="sign a hash-only receipt for one execution")
+    make_receipt.add_argument("--manifest", required=True)
+    make_receipt.add_argument("--input-file")
+    make_receipt.add_argument("--input-hash")
+    make_receipt.add_argument("--output-file")
+    make_receipt.add_argument("--output-hash")
+    make_receipt.add_argument("--tool", action="append",
+                              help="NAME[:ARGUMENTS_FILE[:RESULT_FILE]]; repeatable")
+    make_receipt.add_argument("--status", default="ok",
+                              choices=("ok", "error", "partial"))
+    make_receipt.add_argument("--error")
+    make_receipt.add_argument("--started-at")
+    make_receipt.add_argument("--finished-at")
+    make_receipt.add_argument("--agent-id")
+    make_receipt.add_argument("--key", default="publisher")
+    make_receipt.add_argument("--key-dir")
+    make_receipt.add_argument("--out")
+    make_receipt.set_defaults(func=cmd_receipt_create)
+
+    check_receipt = receipt_actions.add_parser(
+        "verify", help="check the signature and optional model binding")
+    check_receipt.add_argument("receipt")
+    check_receipt.add_argument("--manifest")
+    check_receipt.set_defaults(func=cmd_receipt_verify)
+
+    show_receipt = receipt_actions.add_parser("show", help="print a receipt")
+    show_receipt.add_argument("receipt")
+    show_receipt.set_defaults(func=cmd_receipt_show)
 
     return parser
 
