@@ -185,19 +185,23 @@ def parse_transaction(raw: bytes) -> dict:
 # ------------------------------------------------------------------- payloads
 
 def commitment_memo(document: dict, keypair: Keypair) -> dict:
-    """Build and self-sign the memo that carries a model commitment."""
+    """Build and self-sign the memo that carries a model commitment.
+
+    The field names are short because a Memo transaction has a compute budget
+    of roughly 540 bytes on current clusters. ``rel`` is the release id,
+    ``mc``/``mh`` are the model and manifest commitments, ``pub`` and ``sig``
+    are the publisher's base64 key and signature, and ``msig`` carries the
+    manifest signature so the manifest can be checked from chain data alone.
+    """
     payload = {
         "p": COMMITMENT_PROTOCOL,
         "op": "commitment",
-        "release_id": document["release_id"],
-        "model_id": document["model_id"],
-        "release": document["release"],
-        "model_commitment": model_commitment(document),
-        "manifest_hash": commitment(document),
-        "artifact_root": document["artifact_root"],
-        "publisher": keypair.public_key,
-        "manifest_sig": document.get("signature"),
-        "created_at": document["created_at"],
+        "rel": document["release_id"],
+        "mc": model_commitment(document),
+        "mh": commitment(document),
+        "pub": keypair.public_key,
+        "msig": document.get("signature"),
+        "at": int(datetime.now(timezone.utc).timestamp()),
     }
     payload["sig"] = keypair.signature_b64(canonical_bytes(payload))
     return payload
@@ -209,7 +213,7 @@ def verify_commitment_memo(payload: dict) -> bool:
     if payload.get("op") != "commitment":
         return False
     body = {key: value for key, value in payload.items() if key != "sig"}
-    return verify(payload.get("publisher", ""), payload.get("sig", ""),
+    return verify(payload.get("pub", ""), payload.get("sig", ""),
                   canonical_bytes(body))
 
 
@@ -515,17 +519,16 @@ class SolanaAdapter:
             return {"ok": False, "reason": "commitment signature is invalid"}
         if document is not None:
             expected = {
-                "release_id": document["release_id"],
-                "model_commitment": model_commitment(document),
-                "manifest_hash": commitment(document),
-                "artifact_root": document["artifact_root"],
+                "rel": document["release_id"],
+                "mc": model_commitment(document),
+                "mh": commitment(document),
             }
             mismatched = [key for key, value in expected.items()
                           if payload.get(key) != value]
             if mismatched:
                 return {"ok": False, "reason": "memo does not match manifest: "
                                                + ", ".join(mismatched)}
-            if not verify(payload["publisher"], payload.get("manifest_sig", ""),
+            if not verify(payload["pub"], payload.get("msig", ""),
                           signing_payload(document)):
                 return {"ok": False, "reason": "memo does not carry a valid manifest signature"}
         return {
@@ -533,11 +536,12 @@ class SolanaAdapter:
             "status": tx.status,
             "slot": tx.slot,
             "network": network,
-            "publisher": payload.get("publisher"),
-            "release_id": payload.get("release_id"),
-            "model_commitment": payload.get("model_commitment"),
-            "manifest_hash": payload.get("manifest_hash"),
-            "artifact_root": payload.get("artifact_root"),
+            "publisher": payload.get("pub"),
+            "publisher_address": b58encode(b64decode(payload.get("pub", ""))),
+            "release_id": payload.get("rel"),
+            "model_commitment": payload.get("mc"),
+            "manifest_hash": payload.get("mh"),
+            "artifact_root": (document or {}).get("artifact_root"),
             "explorer": explorer_url(signature, network),
             "memo": payload,
         }

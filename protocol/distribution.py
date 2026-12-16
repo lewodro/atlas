@@ -78,7 +78,8 @@ def reconstruct(manifest: dict, source: str | Path, destination: str | Path) -> 
     """Copy a local model directory into a verified reconstruction."""
     source = Path(source)
     destination = Path(destination)
-    for record in [*manifest["weights"], *manifest.get("adapters", [])]:
+    for record in [*manifest["weights"], *manifest.get("adapters", []),
+                   *manifest.get("extras", [])]:
         target = destination / record["path"]
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((source / record["path"]).read_bytes())
