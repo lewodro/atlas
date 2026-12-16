@@ -34,6 +34,7 @@ wheels = [
 name = "atlas-harness"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "huggingface-hub" },
     { name = "mcp" },
     { name = "numpy" },
@@ -47,6 +48,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=50.0.2" },
     { name = "hatchling", marker = "extra == 'dev'" },
     { name = "huggingface-hub", specifier = ">=1.0,<2" },
     { name = "mcp", specifier = ">=1.29,<2" },

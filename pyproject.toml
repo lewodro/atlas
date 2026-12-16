@@ -29,6 +29,7 @@ dependencies = [
     "numpy>=2.5.4",
     "mcp>=1.29,<2",
     "huggingface-hub>=1.0,<2",
+    "cryptography>=50.0.2",
 ]
 
 [project.optional-dependencies]
@@ -53,12 +54,14 @@ include = [
     "atlas", "pyproject.toml", "uv.lock", "README.md", "LICENSE",
     "Dockerfile", ".dockerignore",
     ".env.example", "COSTS.md",
+    "protocol", "protocol_cli.py", "contracts", "spec",
 ]
 
 [tool.hatch.build.targets.wheel]
 bypass-selection = true
 include = [
     "*.py",
+    "protocol/**",
     "web/**",
     "skills/**",
     "docs/**",
