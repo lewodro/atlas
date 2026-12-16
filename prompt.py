@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 
 import config
+from identity import ATLAS_IDENTITY
 
 RULES = """TOOL / LOOP CONTRACT
 - Restate the user's goal before acting. Work only toward that goal.
@@ -64,7 +65,7 @@ def compile(user_text: str, *, mode: str = "agent", skill_id: str | None = None,
     """Return a layered prompt that fits the model's working capacity."""
     goal = str(user_text or "").strip()
     layers: list[tuple[int, str]] = [
-        (100, "You are Atlas, a local-first agent. Be direct and truthful."),
+        (100, ATLAS_IDENTITY),
         (95, f"USER GOAL: {goal}"),
         (90, f"DONE WHEN: {done_condition(goal)}"),
         (85, RULES),
