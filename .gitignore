@@ -27,3 +27,8 @@ venv/
 .idea/
 .vscode/
 *.local
+
+# foundry build outputs
+contracts/out/
+contracts/cache/
+contracts/broadcast/
