@@ -18,6 +18,7 @@ from protocol import keys as keymod
 from protocol import manifest as manifestmod
 from protocol import paths
 from protocol.cas import Store
+from protocol.distribution import DistributionError, fetch as fetch_artifacts, reconstruct
 from protocol.registry import Registry
 
 DEFAULT_WEIGHT_PATTERNS = (
@@ -209,6 +210,34 @@ def cmd_model_show(args) -> int:
     return 0
 
 
+def cmd_model_fetch(args) -> int:
+    document = manifestmod.load(Path(args.manifest).expanduser())
+    try:
+        result = fetch_artifacts(
+            document, Path(args.directory).expanduser(),
+            Store(paths.cas_dir()), extra_mirrors=args.mirror or [],
+            gateway=args.gateway,
+        )
+    except (DistributionError, OSError) as exc:
+        print(f"fetch failed: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_model_reconstruct(args) -> int:
+    document = manifestmod.load(Path(args.manifest).expanduser())
+    try:
+        result = reconstruct(
+            document, Path(args.source).expanduser(), Path(args.directory).expanduser()
+        )
+    except (DistributionError, OSError) as exc:
+        print(f"reconstruction failed: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
 def cmd_model_store(args) -> int:
     store = Store(paths.cas_dir())
     if args.action == "stats":
@@ -283,6 +312,20 @@ def build_parser() -> argparse.ArgumentParser:
     show = actions.add_parser("show", help="print one manifest")
     show.add_argument("release_id")
     show.set_defaults(func=cmd_model_show)
+
+    fetch = actions.add_parser("fetch", help="download artifacts and verify every hash")
+    fetch.add_argument("manifest")
+    fetch.add_argument("--dir", dest="directory", required=True)
+    fetch.add_argument("--mirror", action="append",
+                       help="URL template; {sha256} and {path} expand per artifact")
+    fetch.add_argument("--gateway", help="IPFS HTTP gateway for ipfs:// locations")
+    fetch.set_defaults(func=cmd_model_fetch)
+
+    rebuild = actions.add_parser("reconstruct", help="copy and verify a local artifact set")
+    rebuild.add_argument("manifest")
+    rebuild.add_argument("--source", required=True)
+    rebuild.add_argument("--dir", dest="directory", required=True)
+    rebuild.set_defaults(func=cmd_model_reconstruct)
 
     store = actions.add_parser("store", help="content-addressed artifact store")
     store.add_argument("store_command", nargs="?", default="stats",
