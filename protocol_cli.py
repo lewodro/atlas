@@ -219,6 +219,7 @@ def cmd_model_publish(args) -> int:
         publication = adapter.publish(
             document, keypair, network=args.network, rpc_url=args.rpc_url,
             allow_mainnet=args.allow_mainnet, confirm=not args.no_confirm,
+            registry=getattr(args, "registry", None),
         )
     except Exception as exc:
         print(f"publish failed: {exc}", file=sys.stderr)
@@ -236,6 +237,7 @@ def cmd_model_check(args) -> int:
         result = adapter.verify_publication(
             args.tx, network=args.network, rpc_url=args.rpc_url,
             allow_mainnet=args.allow_mainnet, document=document,
+            registry=getattr(args, "registry", None),
         )
     except Exception as exc:
         print(f"verification failed: {exc}", file=sys.stderr)
@@ -278,6 +280,37 @@ def cmd_model_inscribe(args) -> int:
         print(f"inscription failed: {exc}", file=sys.stderr)
         return 1
     result["file"] = args.file
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_model_deploy_evm(args) -> int:
+    adapter = get_adapter("ethereum")
+    try:
+        result = adapter.deploy(rpc_url=args.rpc_url, network=args.network,
+                                allow_mainnet=args.allow_mainnet)
+    except Exception as exc:
+        print(f"deployment failed: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_model_resolve(args) -> int:
+    adapter = get_adapter(args.chain)
+    if args.chain != "ethereum":
+        print("resolve is currently implemented for ethereum; use `model check` "
+              "with a transaction for other chains", file=sys.stderr)
+        return 2
+    try:
+        result = adapter.resolve(args.release_id, network=args.network,
+                                 rpc_url=args.rpc_url, registry=args.registry)
+    except Exception as exc:
+        print(f"resolve failed: {exc}", file=sys.stderr)
+        return 1
+    if result is None:
+        print(json.dumps({"ok": False, "reason": "unknown release"}, indent=2))
+        return 1
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
 
@@ -408,6 +441,7 @@ def build_parser() -> argparse.ArgumentParser:
     publish.add_argument("--key-dir")
     publish.add_argument("--allow-mainnet", action="store_true")
     publish.add_argument("--no-confirm", action="store_true")
+    publish.add_argument("--registry", help="EVM registry contract address")
     publish.set_defaults(func=cmd_model_publish)
 
     check = actions.add_parser("check", help="verify a published commitment from chain data")
@@ -417,6 +451,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--rpc-url")
     check.add_argument("--manifest")
     check.add_argument("--allow-mainnet", action="store_true")
+    check.add_argument("--registry", help="EVM registry contract address")
     check.set_defaults(func=cmd_model_check)
 
     airdrop = actions.add_parser("airdrop", help="request devnet SOL for a local key")
@@ -443,6 +478,20 @@ def build_parser() -> argparse.ArgumentParser:
     inscribe.add_argument("--key-dir")
     inscribe.add_argument("--allow-mainnet", action="store_true")
     inscribe.set_defaults(func=cmd_model_inscribe)
+
+    deploy_evm = actions.add_parser("deploy-evm", help="deploy the Atlas registry contract")
+    deploy_evm.add_argument("--network", default="local")
+    deploy_evm.add_argument("--rpc-url", default="http://127.0.0.1:8545")
+    deploy_evm.add_argument("--allow-mainnet", action="store_true")
+    deploy_evm.set_defaults(func=cmd_model_deploy_evm)
+
+    resolve = actions.add_parser("resolve", help="read a published release from a chain")
+    resolve.add_argument("release_id")
+    resolve.add_argument("--chain", default="ethereum")
+    resolve.add_argument("--network", default="local")
+    resolve.add_argument("--rpc-url", default="http://127.0.0.1:8545")
+    resolve.add_argument("--registry")
+    resolve.set_defaults(func=cmd_model_resolve)
 
     store = actions.add_parser("store", help="content-addressed artifact store")
     store.add_argument("store_command", nargs="?", default="stats",
