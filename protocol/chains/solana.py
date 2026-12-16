@@ -36,7 +36,7 @@ from ..canonical import (
     sha256_bytes,
 )
 from ..encoding import b58decode, b58encode, b64decode, b64encode
-from ..keys import Keypair, verify
+from ..keys import Keypair, verify, verify_address
 from ..manifest import commitment, model_commitment, signing_payload
 from ..net import open_url
 from .base import ChainError, NetworkRefused, Publication
@@ -44,7 +44,11 @@ from .base import ChainError, NetworkRefused, Publication
 MEMO_PROGRAM_ID = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
 MEMO_PROGRAM_BYTES = b58decode(MEMO_PROGRAM_ID)
 MAX_MEMO_BYTES = 900          # comfortably inside the 1232-byte transaction limit
-DATA_CHUNK_BYTES = 512
+# The Memo program's compute budget, not the transaction size, is the real
+# limit here. Measured on solana-test-validator 4.4.2: 512-byte memos succeed,
+# 600-byte memos exhaust 200k compute units. 540 leaves room for the envelope.
+MEMO_LIMIT_BYTES = 540
+DATA_CHUNK_BYTES = 288
 COMMITMENT_PROTOCOL = "atlas-model/1"
 DATA_PROTOCOL = "atlas-data/1"
 
@@ -110,7 +114,7 @@ def message_bytes(fee_payer: bytes, blockhash: bytes, memo: bytes,
     message += blockhash
     message += _shortvec(1)                    # one instruction
     message += bytes([1])                      # program id index
-    message += _shortvec(1) + bytes([0])       # account index (the payer)
+    message += _shortvec(0)                    # the Memo program takes no accounts
     message += _shortvec(len(memo)) + memo
     return bytes(message)
 
@@ -227,17 +231,15 @@ def plan_inscription(data: bytes, *, release_id: str, model_commitment: str,
     index_payload = {
         "p": DATA_PROTOCOL,
         "op": "index",
-        "inscription_id": inscription_id,
-        "sha256": inscription_id,
+        "id": inscription_id,
         "bytes": len(data),
-        "count": len(chunks),
-        "chunk_bytes": chunk_bytes,
-        "chunks_root": merkle_root(chunks),
-        "release_id": release_id,
-        "model_commitment": model_commitment,
-        "publisher": publisher,
-        "created_at": datetime.now(timezone.utc).replace(microsecond=0)
-                              .isoformat().replace("+00:00", "Z"),
+        "n": len(chunks),
+        "cb": chunk_bytes,
+        "root": merkle_root(chunks),
+        "rel": release_id,
+        "mc": model_commitment,
+        "pub": publisher,
+        "at": int(datetime.now(timezone.utc).timestamp()),
     }
     index_payload["sig"] = b64encode(b"")
     return {
@@ -293,7 +295,13 @@ def reconstruct_inscription(memos: Iterable[str], inscription_id: str) -> dict:
         if sha256_bytes(parsed["chunk"]) != parsed["sha256"]:
             raise SolanaError(f"chunk {parsed['index']} hash mismatch")
         if parsed["index"] in chunks:
-            raise SolanaError(f"duplicate chunk index {parsed['index']}")
+            # A retried inscription re-sends identical chunks. That is
+            # idempotent; a conflicting duplicate is not.
+            if chunks[parsed["index"]] != parsed["chunk"]:
+                raise SolanaError(
+                    f"conflicting duplicate for chunk {parsed['index']}"
+                )
+            continue
         chunks[parsed["index"]] = parsed["chunk"]
     if expected_count is None:
         raise SolanaError("no chunks found for inscription")
@@ -552,7 +560,16 @@ class SolanaAdapter:
                 raise SolanaError(f"chunk transaction not confirmed: {sent}")
             signatures.append(sent["signature"])
         index = sign_index(plan, keypair)
-        sent = self.send_memo(keypair, canonical_text(index), network=network,
+        index_text = canonical_text(index)
+        for kind, memo in [("chunk", plan["chunks"][-1]), ("index", index_text)]:
+            if len(memo.encode()) > MEMO_LIMIT_BYTES:
+                raise SolanaError(
+                    f"{kind} memo is {len(memo.encode())} bytes; the Memo "
+                    f"program's compute budget on this cluster accepts about "
+                    f"{MEMO_LIMIT_BYTES}. Shorten release_id/model_commitment "
+                    f"or lower chunk_bytes."
+                )
+        sent = self.send_memo(keypair, index_text, network=network,
                               rpc_url=rpc_url, confirm=True,
                               allow_mainnet=allow_mainnet)
         if sent.get("status") not in ("confirmed", "finalized"):
@@ -563,7 +580,7 @@ class SolanaAdapter:
             "inscription_id": plan["inscription_id"],
             "bytes": plan["bytes"],
             "chunks": plan["count"],
-            "chunks_root": index["chunks_root"],
+            "chunks_root": index["root"],
             "index_signature": sent["signature"],
             "chunk_signatures": signatures,
             "publisher": keypair.address,
@@ -596,7 +613,8 @@ class SolanaAdapter:
                     except json.JSONDecodeError:
                         continue
                     if (candidate.get("p") == DATA_PROTOCOL
-                            and candidate.get("inscription_id") == inscription_id):
+                            and candidate.get("op") == "index"
+                            and candidate.get("id") == inscription_id):
                         index = candidate
         reconstructed = reconstruct_inscription(memos, inscription_id)
         result = {
@@ -611,12 +629,12 @@ class SolanaAdapter:
         }
         if index:
             result["index"] = index
-            result["index_signature_valid"] = verify(
-                index.get("publisher", ""), index.get("sig", ""),
+            result["index_signature_valid"] = verify_address(
+                index.get("pub", ""), index.get("sig", ""),
                 canonical_bytes({k: v for k, v in index.items() if k != "sig"}),
             )
-            result["model_commitment"] = index.get("model_commitment")
-            result["release_id"] = index.get("release_id")
+            result["model_commitment"] = index.get("mc")
+            result["release_id"] = index.get("rel")
         return result
 
     def airdrop(self, address: str, lamports: int = 1_000_000_000, *,

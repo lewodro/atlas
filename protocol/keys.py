@@ -129,6 +129,15 @@ def verify(public_b64: str, signature_b64: str, data: bytes) -> bool:
         return False
 
 
+def verify_address(address_b58: str, signature_b64: str, data: bytes) -> bool:
+    """Verify a signature against a Solana-style base58 address."""
+    try:
+        from .encoding import b58decode
+        return verify(b64encode(b58decode(address_b58)), signature_b64, data)
+    except (ValueError, TypeError):
+        return False
+
+
 def public_record(keypair: Keypair) -> dict:
     return {
         "alg": KEY_ALGORITHM,

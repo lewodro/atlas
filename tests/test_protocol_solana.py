@@ -154,3 +154,50 @@ class NetworkGuardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IndexAndRetryTests(unittest.TestCase):
+    def test_index_is_signed_by_the_publisher_address(self):
+        keypair = keys.Keypair.generate()
+        plan = solana.plan_inscription(
+            b"payload" * 50, release_id="rel-1", model_commitment="m" * 64,
+            publisher=keypair.address,
+        )
+        index = solana.sign_index(plan, keypair)
+        body = {k: v for k, v in index.items() if k != "sig"}
+        self.assertTrue(keys.verify_address(keypair.address, index["sig"],
+                                           solana.canonical_bytes(body)))
+        other = keys.Keypair.generate()
+        self.assertFalse(keys.verify_address(other.address, index["sig"],
+                                            solana.canonical_bytes(body)))
+
+    def test_index_has_no_redundant_fields(self):
+        plan = solana.plan_inscription(
+            b"abc" * 10, release_id="r", model_commitment="m" * 64, publisher="p"
+        )
+        index = plan["index"]
+        self.assertEqual(index["id"], plan["inscription_id"])
+        self.assertEqual(index["n"], plan["count"])
+        chunks = [base64.b64decode(memo.split(":")[-1]) for memo in plan["chunks"]]
+        self.assertEqual(index["root"], solana.merkle_root(chunks))
+        self.assertNotIn("sha256", index)
+        self.assertNotIn("inscription_id", index)
+
+    def test_identical_duplicate_chunks_are_idempotent(self):
+        plan = solana.plan_inscription(
+            b"z" * 700, release_id="r", model_commitment="m" * 64, publisher="p"
+        )
+        memos = list(plan["chunks"]) + list(plan["chunks"])
+        rebuilt = solana.reconstruct_inscription(memos, plan["inscription_id"])
+        self.assertEqual(rebuilt["data"], b"z" * 700)
+
+    def test_conflicting_duplicate_chunk_is_rejected(self):
+        plan = solana.plan_inscription(
+            b"z" * 700, release_id="r", model_commitment="m" * 64, publisher="p"
+        )
+        parts = plan["chunks"][0].split(":")
+        parts[-1] = base64.b64encode(b"other" * 20).decode()
+        with self.assertRaises(solana.SolanaError):
+            solana.reconstruct_inscription(
+                plan["chunks"] + [":".join(parts)], plan["inscription_id"]
+            )
