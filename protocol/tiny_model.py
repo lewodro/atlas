@@ -33,7 +33,10 @@ def _canonical(header: dict) -> bytes:
 
 
 def load(path: str | Path) -> dict:
-    raw = Path(path).read_bytes()
+    return loads(Path(path).read_bytes())
+
+
+def loads(raw: bytes) -> dict:
     if not raw.startswith(MAGIC):
         raise TinyModelError("not an atlas tiny model (bad magic)")
     rest = raw[len(MAGIC):]

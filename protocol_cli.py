@@ -589,6 +589,54 @@ def cmd_model_inscribe(args) -> int:
     return 0
 
 
+def cmd_model_inscription(args) -> int:
+    """Resolve an inscription from chain data and prove the bytes are intact."""
+    from protocol import tiny_model
+    from protocol.canonical import sha256_bytes
+
+    adapter = get_adapter(args.chain)
+    if args.chain != "solana":
+        print("inscription reconstruction is currently implemented for solana",
+              file=sys.stderr)
+        return 2
+    try:
+        result = adapter.resolve_inscription(
+            args.inscription_id, args.publisher, network=args.network,
+            rpc_url=args.rpc_url, allow_mainnet=args.allow_mainnet,
+        )
+    except Exception as exc:
+        print(f"resolution failed: {exc}", file=sys.stderr)
+        return 1
+    data = result.pop("data")
+    digest = sha256_bytes(data)
+    report = {
+        **result,
+        "ok": digest == args.inscription_id,
+        "sha256": digest,
+    }
+    if args.output:
+        target = Path(args.output).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        report["written"] = str(target)
+    if args.expect:
+        expected = Path(args.expect).expanduser().read_bytes()
+        report["matches_file"] = expected == data
+        report["ok"] = report["ok"] and expected == data
+    if args.tiny:
+        model = tiny_model.loads(data)
+        header = model["header"]
+        report["tiny_model"] = {
+            "schema": header.get("schema"),
+            "task": header.get("task"),
+            "metrics": header.get("metrics"),
+            "reencoded_exactly": tiny_model.reencode(model) == data,
+        }
+        report["ok"] = report["ok"] and report["tiny_model"]["reencoded_exactly"]
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0 if report["ok"] else 1
+
+
 def cmd_model_deploy_evm(args) -> int:
     adapter = get_adapter("ethereum")
     try:
@@ -783,6 +831,20 @@ def build_parser() -> argparse.ArgumentParser:
     inscribe.add_argument("--key-dir")
     inscribe.add_argument("--allow-mainnet", action="store_true")
     inscribe.set_defaults(func=cmd_model_inscribe)
+
+    inscription = actions.add_parser(
+        "inscription", help="reconstruct inscribed bytes and verify the hash")
+    inscription.add_argument("inscription_id")
+    inscription.add_argument("--publisher", required=True)
+    inscription.add_argument("--chain", default="solana")
+    inscription.add_argument("--network", default="devnet")
+    inscription.add_argument("--rpc-url")
+    inscription.add_argument("--allow-mainnet", action="store_true")
+    inscription.add_argument("--output", help="write the reconstructed bytes here")
+    inscription.add_argument("--expect", help="compare against this local file")
+    inscription.add_argument("--tiny", action="store_true",
+                             help="parse the bytes as an atlas tiny model")
+    inscription.set_defaults(func=cmd_model_inscription)
 
     deploy_evm = actions.add_parser("deploy-evm", help="deploy the Atlas registry contract")
     deploy_evm.add_argument("--network", default="local")
