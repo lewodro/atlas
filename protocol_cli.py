@@ -18,6 +18,7 @@ from protocol import keys as keymod
 from protocol import manifest as manifestmod
 from protocol import paths
 from protocol.cas import Store
+from protocol.chains import get_adapter
 from protocol.distribution import DistributionError, fetch as fetch_artifacts, reconstruct
 from protocol.registry import Registry
 
@@ -210,6 +211,77 @@ def cmd_model_show(args) -> int:
     return 0
 
 
+def cmd_model_publish(args) -> int:
+    document = manifestmod.load(Path(args.manifest).expanduser())
+    keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
+    adapter = get_adapter(args.chain)
+    try:
+        publication = adapter.publish(
+            document, keypair, network=args.network, rpc_url=args.rpc_url,
+            allow_mainnet=args.allow_mainnet, confirm=not args.no_confirm,
+        )
+    except Exception as exc:
+        print(f"publish failed: {exc}", file=sys.stderr)
+        return 1
+    record = publication.record()
+    Registry().add_publication(record)
+    print(json.dumps(record, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_model_check(args) -> int:
+    adapter = get_adapter(args.chain)
+    document = manifestmod.load(Path(args.manifest).expanduser()) if args.manifest else None
+    try:
+        result = adapter.verify_publication(
+            args.tx, network=args.network, rpc_url=args.rpc_url,
+            allow_mainnet=args.allow_mainnet, document=document,
+        )
+    except Exception as exc:
+        print(f"verification failed: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result.get("ok") else 1
+
+
+def cmd_model_airdrop(args) -> int:
+    keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
+    adapter = get_adapter("solana")
+    try:
+        result = adapter.airdrop(keypair.address, args.lamports,
+                                 network=args.network, rpc_url=args.rpc_url)
+    except Exception as exc:
+        print(f"airdrop failed: {exc}", file=sys.stderr)
+        return 1
+    result["address"] = keypair.address
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+def cmd_model_publications(args) -> int:
+    rows = Registry().publications(args.release_id, args.chain)
+    print(json.dumps(rows, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_model_inscribe(args) -> int:
+    data = Path(args.file).expanduser().read_bytes()
+    keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
+    adapter = get_adapter(args.chain)
+    try:
+        result = adapter.inscribe(
+            data, keypair, release_id=args.release_id,
+            model_commitment=args.model_commitment, network=args.network,
+            rpc_url=args.rpc_url, allow_mainnet=args.allow_mainnet,
+        )
+    except Exception as exc:
+        print(f"inscription failed: {exc}", file=sys.stderr)
+        return 1
+    result["file"] = args.file
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
 def cmd_model_fetch(args) -> int:
     document = manifestmod.load(Path(args.manifest).expanduser())
     try:
@@ -326,6 +398,51 @@ def build_parser() -> argparse.ArgumentParser:
     rebuild.add_argument("--source", required=True)
     rebuild.add_argument("--dir", dest="directory", required=True)
     rebuild.set_defaults(func=cmd_model_reconstruct)
+
+    publish = actions.add_parser("publish", help="publish a signed manifest commitment on a chain")
+    publish.add_argument("manifest")
+    publish.add_argument("--chain", default="solana")
+    publish.add_argument("--network", default="devnet")
+    publish.add_argument("--rpc-url")
+    publish.add_argument("--key", default="publisher")
+    publish.add_argument("--key-dir")
+    publish.add_argument("--allow-mainnet", action="store_true")
+    publish.add_argument("--no-confirm", action="store_true")
+    publish.set_defaults(func=cmd_model_publish)
+
+    check = actions.add_parser("check", help="verify a published commitment from chain data")
+    check.add_argument("tx")
+    check.add_argument("--chain", default="solana")
+    check.add_argument("--network", default="devnet")
+    check.add_argument("--rpc-url")
+    check.add_argument("--manifest")
+    check.add_argument("--allow-mainnet", action="store_true")
+    check.set_defaults(func=cmd_model_check)
+
+    airdrop = actions.add_parser("airdrop", help="request devnet SOL for a local key")
+    airdrop.add_argument("--network", default="devnet")
+    airdrop.add_argument("--rpc-url")
+    airdrop.add_argument("--key", default="publisher")
+    airdrop.add_argument("--key-dir")
+    airdrop.add_argument("--lamports", type=int, default=1_000_000_000)
+    airdrop.set_defaults(func=cmd_model_airdrop)
+
+    publications = actions.add_parser("publications", help="local publication records")
+    publications.add_argument("--release-id")
+    publications.add_argument("--chain")
+    publications.set_defaults(func=cmd_model_publications)
+
+    inscribe = actions.add_parser("inscribe", help="store real parameter bytes on a chain")
+    inscribe.add_argument("file")
+    inscribe.add_argument("--release-id", required=True)
+    inscribe.add_argument("--model-commitment", required=True)
+    inscribe.add_argument("--chain", default="solana")
+    inscribe.add_argument("--network", default="devnet")
+    inscribe.add_argument("--rpc-url")
+    inscribe.add_argument("--key", default="publisher")
+    inscribe.add_argument("--key-dir")
+    inscribe.add_argument("--allow-mainnet", action="store_true")
+    inscribe.set_defaults(func=cmd_model_inscribe)
 
     store = actions.add_parser("store", help="content-addressed artifact store")
     store.add_argument("store_command", nargs="?", default="stats",
