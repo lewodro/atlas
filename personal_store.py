@@ -1,7 +1,7 @@
 """Authenticated personal data. Independent of the operator's legacy vault.
 
 Every object operation requires an owner. SQLite transactions enforce quotas and
-writes; retrieval is deterministic and offline, with FTS-style keyword ranking.
+writes; retrieval is deterministic and offline, with keyword ranking and optional owner-scoped embedding scores.
 """
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ import secrets
 import sqlite3
 import time
 import uuid
-from pathlib import Path
 
 import config
 from profiles import SENSITIVE
@@ -217,7 +216,7 @@ def forget_memory(owner, mid):
         scrub_context(c, owner, mid)
 
 
-def retrieve(owner, query, budget=4800):
+def retrieve(owner, query, budget=4800, semantic_scores=None):
     if not account(owner)['memory_enabled']:
         return []
     wanted = words(query)
@@ -226,9 +225,10 @@ def retrieve(owner, query, budget=4800):
         if not m['active'] or not m['confirmed'] or m['conflict']:
             continue
         overlap = len(wanted & words(m['content'] + ' ' + m['project']))
-        if not overlap and m['kind'] != 'behavioral':
+        semantic = (semantic_scores or {}).get(m['id'], 0)
+        if not overlap and semantic < .55 and m['kind'] != 'behavioral':
             continue
-        m['relevance'] = overlap * 2 + m['confidence'] + (1 if m['kind'] == 'behavioral' else 0)
+        m['relevance'] = semantic * 3 + overlap * 2 + m['confidence'] + (1 if m['kind'] == 'behavioral' else 0)
         ranked.append(m)
     ranked.sort(key=lambda m: (-m['relevance'], -m['updated']))
     result, used = [], 0
@@ -299,6 +299,30 @@ def reserve_usage(owner, limit):
         if row[0] >= limit:
             raise ValueError('Daily conversation limit reached. Try again tomorrow.')
         c.execute('UPDATE usage SET requests=requests+1 WHERE owner=? AND day=?', (owner, day))
+
+
+def search_conversations(owner, query):
+    query = str(query).strip()[:200]
+    wanted = words(query)
+    if not wanted:
+        return conversations(owner)
+    with connect() as c:
+        rows = c.execute('''SELECT c.*, group_concat(m.content, ' ') AS body FROM conversations c
+            LEFT JOIN messages m ON m.conversation=c.id AND m.owner=c.owner
+            WHERE c.owner=? GROUP BY c.id ORDER BY c.updated DESC''', (owner,)).fetchall()
+    return [{k:r[k] for k in ('id','owner','title','created','updated')} for r in rows
+            if wanted.issubset(words(r['title']+' '+(r['body'] or '')))]
+
+
+def branch(owner, cid, mid):
+    data = conversation(owner, cid)
+    target = next((m for m in data['messages'] if m['id']==mid and m['role']=='user'), None)
+    if not target:
+        raise LookupError('Message not found.')
+    new_id = create_conversation(owner, data['title']+' · branch')
+    for m in data['messages'][:data['messages'].index(target)]:
+        append_message(owner, new_id, m['role'], m['content'], m['context'])
+    return new_id
 
 
 def export(owner):

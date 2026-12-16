@@ -10,7 +10,7 @@ import secrets
 import threading
 import time
 from http.cookies import SimpleCookie
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 
 import llm
 import models
@@ -220,6 +220,9 @@ def serve(h):
                 json_reply(h, {'ok':True})
             else:
                 json_reply(h, {'error':'Method not allowed'}, 405)
+        elif action == 'search' and method == 'GET':
+            q = parse_qs(urlparse(h.path).query).get('q',[''])[0]
+            json_reply(h, {'conversations':store.search_conversations(owner,q)})
         elif action == 'conversations':
             if method == 'GET':
                 json_reply(h, {'conversations':store.conversations(owner)})
@@ -229,7 +232,9 @@ def serve(h):
                 json_reply(h, {'error':'Method not allowed'}, 405)
         elif action.startswith('conversations/'):
             cid = action.split('/')[1]
-            if method == 'GET':
+            if action.endswith('/branch') and method == 'POST':
+                json_reply(h, {'id':store.branch(owner,cid,data.get('message_id'))},201)
+            elif method == 'GET':
                 json_reply(h, store.conversation(owner, cid))
             elif method == 'DELETE':
                 store.delete_conversation(owner, cid)
