@@ -14,6 +14,7 @@ import os
 import sys
 from pathlib import Path
 
+from protocol import atlas_id
 from protocol import keys as keymod
 from protocol import manifest as manifestmod
 from protocol import paths
@@ -63,6 +64,159 @@ def _parse_locations(values: list[str]) -> list[dict]:
         kind, uri = value.split("=", 1)
         rows.append({"kind": kind.strip(), "uri": uri.strip()})
     return rows
+
+
+# ------------------------------------------------------------------ agent
+
+def _load_key(args) -> keymod.Keypair:
+    return keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
+
+
+def cmd_agent_keygen(args) -> int:
+    keypair = keymod.Keypair.generate()
+    try:
+        path = keypair.save(args.name, Path(args.directory) if args.directory else None)
+    except FileExistsError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps({
+        "name": args.name, "path": str(path), "public_key": keypair.public_key,
+        "address": keypair.address, "key_id": keypair.key_id,
+    }, indent=2))
+    return 0
+
+
+def cmd_agent_create(args) -> int:
+    try:
+        keypair = _load_key(args)
+    except (FileNotFoundError, PermissionError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    model = None
+    if args.model_release:
+        record = Registry().get_manifest(args.model_release)
+        if not record:
+            print(f"unknown model release: {args.model_release}", file=sys.stderr)
+            return 2
+        model = atlas_id.model_reference(record)
+    document = atlas_id.create(
+        keypair, args.display_name, operator=args.operator, model=model,
+        capabilities=args.capability,
+        services=json.loads(args.services) if args.services else None,
+    )
+    if args.solana:
+        document = atlas_id.add_solana_payment(document, keypair)
+    path = atlas_id.save(document)
+    print(json.dumps({
+        "ok": True, "agent_id": document["agent_id"], "did": document["did"],
+        "public_key": document["public_key"], "address": keypair.address,
+        "path": str(path), "version": document["version"],
+        "file": path.name,
+    }, indent=2))
+    return 0
+
+
+def cmd_agent_list(args) -> int:
+    rows = atlas_id.list_agents()
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    for row in rows:
+        print(f"{row['agent_id']}  v{row['version']}  {row['display_name']}")
+    if not rows:
+        print("no local identities; create one with `atlas agent create --display-name ...`")
+    return 0
+
+
+def cmd_agent_show(args) -> int:
+    document = atlas_id.load(args.agent_id) if args.agent_id else None
+    if document is None:
+        rows = atlas_id.list_agents()
+        if len(rows) == 1:
+            document = rows[0]
+        else:
+            print("specify an agent id", file=sys.stderr)
+            return 2
+    print(json.dumps(document, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_agent_verify(args) -> int:
+    if args.file:
+        document = json.loads(Path(args.file).expanduser().read_text(encoding="utf-8"))
+    else:
+        document = atlas_id.load(args.agent_id) if args.agent_id else None
+        if document is None and not args.agent_id:
+            rows = atlas_id.list_agents()
+            document = rows[0] if len(rows) == 1 else None
+    if document is None:
+        print("unknown agent", file=sys.stderr)
+        return 2
+    result = atlas_id.verify(document, require_payment_proofs=args.require_payment_proofs)
+    result["signature_valid"] = atlas_id.verify_document(document)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["ok"] else 1
+
+
+def cmd_agent_update(args) -> int:
+    document = atlas_id.load(args.agent_id)
+    if document is None:
+        print("unknown agent", file=sys.stderr)
+        return 2
+    keypair = _load_key(args)
+    changes = {}
+    if args.display_name:
+        changes["display_name"] = args.display_name
+    if args.operator is not None:
+        changes["operator"] = args.operator
+    if args.capability:
+        changes["capabilities"] = sorted(set(args.capability))
+    if args.model_release:
+        record = Registry().get_manifest(args.model_release)
+        if not record:
+            print(f"unknown model release: {args.model_release}", file=sys.stderr)
+            return 2
+        changes["model"] = atlas_id.model_reference(record)
+    try:
+        updated = atlas_id.update(document, keypair, **changes)
+    except atlas_id.IdentityError as exc:
+        print(f"update refused: {exc}", file=sys.stderr)
+        return 1
+    path = atlas_id.save(updated)
+    print(json.dumps({"ok": True, "agent_id": updated["agent_id"],
+                      "version": updated["version"], "path": str(path)}, indent=2))
+    return 0
+
+
+def cmd_agent_link_payment(args) -> int:
+    document = atlas_id.load(args.agent_id) if args.agent_id else None
+    if document is None:
+        rows = atlas_id.list_agents()
+        document = rows[0] if len(rows) == 1 else None
+    if document is None:
+        print("specify an agent id", file=sys.stderr)
+        return 2
+    keypair = _load_key(args)
+    try:
+        if args.network == "solana":
+            updated = atlas_id.add_solana_payment(document, keypair)
+        elif args.network == "ethereum":
+            if not args.address or not args.signature:
+                print("ethereum needs --address and an EIP-191 --signature", file=sys.stderr)
+                return 2
+            updated = atlas_id.add_eip191_payment(document, keypair, args.address,
+                                                  args.signature)
+        else:
+            print(f"unsupported payment network: {args.network}", file=sys.stderr)
+            return 2
+    except atlas_id.IdentityError as exc:
+        print(f"link refused: {exc}", file=sys.stderr)
+        return 1
+    path = atlas_id.save(updated)
+    result = atlas_id.verify(updated, require_payment_proofs=True)
+    print(json.dumps({**result, "path": str(path), "version": updated["version"]},
+                     indent=2, sort_keys=True))
+    return 0 if result["ok"] else 1
 
 
 # ------------------------------------------------------------------ model
@@ -498,6 +652,59 @@ def build_parser() -> argparse.ArgumentParser:
                        choices=["stats", "add"])
     store.add_argument("paths", nargs="*")
     store.set_defaults(func=cmd_model_store)
+
+    agent = groups.add_parser("agent", help="Atlas ID identities")
+    agent_actions = agent.add_subparsers(dest="action", required=True)
+
+    agent_keygen = agent_actions.add_parser("keygen", help="create an identity key")
+    agent_keygen.add_argument("--name", default="agent")
+    agent_keygen.add_argument("--directory")
+    agent_keygen.set_defaults(func=cmd_agent_keygen)
+
+    agent_create = agent_actions.add_parser("create", help="create a signed identity")
+    agent_create.add_argument("--display-name", required=True)
+    agent_create.add_argument("--key", default="agent")
+    agent_create.add_argument("--key-dir")
+    agent_create.add_argument("--operator")
+    agent_create.add_argument("--model-release")
+    agent_create.add_argument("--capability", action="append")
+    agent_create.add_argument("--services", help="JSON list of services")
+    agent_create.add_argument("--solana", action="store_true",
+                              help="bind the identity key's Solana address")
+    agent_create.set_defaults(func=cmd_agent_create)
+
+    agent_list = agent_actions.add_parser("list", help="local identities")
+    agent_list.add_argument("--json", action="store_true")
+    agent_list.set_defaults(func=cmd_agent_list)
+
+    agent_show = agent_actions.add_parser("show", help="print one identity")
+    agent_show.add_argument("agent_id", nargs="?")
+    agent_show.set_defaults(func=cmd_agent_show)
+
+    agent_verify = agent_actions.add_parser("verify", help="verify a signed identity")
+    agent_verify.add_argument("agent_id", nargs="?")
+    agent_verify.add_argument("--file")
+    agent_verify.add_argument("--require-payment-proofs", action="store_true")
+    agent_verify.set_defaults(func=cmd_agent_verify)
+
+    agent_update = agent_actions.add_parser("update", help="sign a new identity version")
+    agent_update.add_argument("agent_id")
+    agent_update.add_argument("--display-name")
+    agent_update.add_argument("--operator")
+    agent_update.add_argument("--capability", action="append")
+    agent_update.add_argument("--model-release")
+    agent_update.add_argument("--key", default="agent")
+    agent_update.add_argument("--key-dir")
+    agent_update.set_defaults(func=cmd_agent_update)
+
+    agent_link = agent_actions.add_parser("link-payment", help="prove control of a payment address")
+    agent_link.add_argument("agent_id", nargs="?")
+    agent_link.add_argument("--network", required=True, choices=["solana", "ethereum"])
+    agent_link.add_argument("--address")
+    agent_link.add_argument("--signature")
+    agent_link.add_argument("--key", default="agent")
+    agent_link.add_argument("--key-dir")
+    agent_link.set_defaults(func=cmd_agent_link_payment)
 
     return parser
 
