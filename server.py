@@ -51,6 +51,8 @@ import humanfiles
 import hfdownloads
 import librarian
 import memory
+import personal_api
+import personal_store
 import mcpbridge
 import models
 import modelinventory
@@ -574,6 +576,26 @@ def _journal(user_text: str) -> None:
 class Handler(BaseHTTPRequestHandler):
     server_version = "atlas"
 
+    def _legacy_access(self):
+        path = urlparse(self.path).path
+        if path.startswith('/api/') or path == '/workspace':
+            try:
+                personal_api.guard(self)
+            except PermissionError:
+                self._json({'error': 'Local Workspace access required.'}, 403)
+                return False
+            if not personal_api.workspace_allowed(self):
+                self._json({'error': 'Unlock Workspace from Atlas using the local terminal key.'}, 403)
+                return False
+        return True
+
+    def end_headers(self):
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'same-origin')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Permissions-Policy', 'camera=(), geolocation=()')
+        super().end_headers()
+
     def log_message(self, *args):  # keep the terminal quiet
         pass
 
@@ -605,10 +627,23 @@ class Handler(BaseHTTPRequestHandler):
     # -- routing -------------------------------------------------
 
     def do_GET(self):
+        if personal_api.serve(self):
+            return
+        if not self._legacy_access():
+            return
         path = urlparse(self.path).path
         try:
             if path == "/":
+                return self._file(WEB / "personal.html")
+            if path == "/workspace":
                 return self._file(WEB / "index.html")
+            if path.startswith('/assets/'):
+                asset = (WEB / path.lstrip('/')).resolve()
+                if not asset.is_relative_to((WEB / 'assets').resolve()):
+                    return self._json({'error':'not found'},404)
+                return self._file(asset)
+            if path in {"/personal.js", "/personal.css", "/manifest.webmanifest", "/sw.js", "/atlas-icon.svg"}:
+                return self._file(WEB / path.lstrip("/"))
             if path in {"/app.js", "/style.css", "/slash.js", "/browser.js"}:
                 return self._file(WEB / path.lstrip("/"))
             if path in {"/vendor/terminal.bundle.js", "/vendor/terminal.bundle.css"}:
@@ -797,6 +832,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(exc)}, 500)
 
     def do_POST(self):
+        if personal_api.serve(self):
+            return
+        if not self._legacy_access():
+            return
         path = urlparse(self.path).path
         body = self._body()
         try:
@@ -1177,6 +1216,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(exc)}, 500)
 
     def do_PATCH(self):
+        if personal_api.serve(self):
+            return
+        if not self._legacy_access():
+            return
         path = urlparse(self.path).path
         body = self._body()
         if path.startswith("/api/memories/"):
@@ -1201,6 +1244,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(exc)}, 400)
 
     def do_DELETE(self):
+        if personal_api.serve(self):
+            return
+        if not self._legacy_access():
+            return
         path = urlparse(self.path).path
         if path.startswith("/api/artifacts/"):
             return self._json({"ok": artifacts.delete(unquote(path.split("/")[3]))})
@@ -1229,6 +1276,12 @@ class Handler(BaseHTTPRequestHandler):
             ".html": "text/html; charset=utf-8",
             ".js": "text/javascript; charset=utf-8",
             ".css": "text/css; charset=utf-8",
+            ".svg": "image/svg+xml",
+            ".png": "image/png",
+            ".woff2": "font/woff2",
+            ".woff": "font/woff",
+            ".ttf": "font/ttf",
+            ".webmanifest": "application/manifest+json",
         }.get(path.suffix, "application/octet-stream")
         self.send_response(200)
         self.send_header("Content-Type", ctype)
@@ -1247,12 +1300,16 @@ def _watch_browser(server: AtlasHTTPServer, lease: BrowserLease) -> None:
 
 def main() -> int:
     global PORT
+    personal_store.migrate()
     args = sys.argv[1:]
     if "--port" in args:
         PORT = int(args[args.index("--port") + 1])
     # Local-only by default. Containers and deliberately exposed servers set
     # ATLAS_HOST=0.0.0.0 and must add authentication at the network layer.
     host = os.getenv("ATLAS_HOST", "127.0.0.1").strip() or "127.0.0.1"
+
+    if host not in ("127.0.0.1", "::1", "localhost"):
+        raise SystemExit("Bind Atlas to loopback and use an HTTPS reverse proxy with ATLAS_TRUST_PROXY=1 for remote access.")
 
     open_browser = "--open" in args
     exit_with_browser = open_browser and "--stay-open" not in args
@@ -1278,6 +1335,8 @@ def main() -> int:
         ).start()
 
     shown = "localhost" if host in ("127.0.0.1", "0.0.0.0", "::") else host
+    print(f"  Local Workspace key: {personal_api.WORKSPACE_KEY}")
+    print("  Enter this key in Atlas to authorize access to this computer.")
     print(f"atlas web · http://{shown}:{PORT} · {MODEL}")
     if host not in ("127.0.0.1", "::1"):
         print("  listening on all interfaces · put a VPN or auth proxy in front")

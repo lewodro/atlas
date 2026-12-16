@@ -139,7 +139,7 @@ def stream_chat(
     """Same call, but streaming. Iterate chunks; each has .choices[0].delta."""
     client, default_model = active(tier)
     name = model or default_model
-    if os.getenv("ATLAS_EGRESS_LOG", "1") != "0":
+    if options.pop("log_egress", True) and os.getenv("ATLAS_EGRESS_LOG", "1") != "0":
         try:
             base = FRONTIER_BASE_URL if tier == "frontier" else models.load()["base_url"]
             egress.record(messages, tools, base, name)

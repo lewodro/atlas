@@ -27,9 +27,7 @@ DEFAULT = "default"
 CATEGORIES = {
     "identity", "preferences", "education", "projects", "goals",
     "decisions", "temporary", "communication", "learning", "health",
-    # seed-specific categories preserved from the imported profile
-    "programming", "dev-interests", "last-seat", "atlas", "games-renderer",
-    "tennis", "tennis-goals", "ambitions", "audio", "memory-rules",
+    "programming", "interests", "activities", "ambitions", "audio", "memory-rules",
 }
 
 #: Private backup format written by `atlas memory export FILE`. A file is just
@@ -43,7 +41,7 @@ HINTS = {
     "university": "education", "course": "education", "degree": "education",
     "learn": "learning", "learning": "learning", "prefer": "learning",
     "project": "projects", "projects": "projects", "building": "projects",
-    "sport": "tennis", "sports": "tennis", "tennis": "tennis",
+    "sport": "activities", "sports": "activities",
     "goal": "goals", "goals": "goals", "remember": "identity",
 }
 
@@ -174,7 +172,7 @@ def infer_category(text: str) -> str:
     low = text.lower()
     if any(word in low for word in ("temporary", "test project", "codename", "right now", "this week")):
         return "temporary"
-    if any(word in low for word in ("project", "last seat", "atlas", "building", "repo")):
+    if any(word in low for word in ("project", "building", "repo")):
         return "projects"
     if any(word in low for word in ("learn", "study", "prefer", "explain", "teach")):
         return "learning"
@@ -270,7 +268,7 @@ def search(user: str, query: str, k: int = 6) -> list[dict]:
                       if t not in stopped]
             low = query.lower()
             if any(key in low for key in ("who am i", "who i am", "my name", "tell me who")):
-                tokens += ["identity", "education", "tennis", "projects"]
+                tokens += ["identity", "education", "activities", "projects"]
             for token in list(tokens):
                 hint = HINTS.get(token)
                 if hint and hint not in tokens:
