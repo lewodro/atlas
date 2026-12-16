@@ -12,6 +12,7 @@ import glob
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from protocol import atlas_id
@@ -215,6 +216,52 @@ def cmd_payment_cancel(args) -> int:
         return 1
     print(json.dumps(invoice.record(), indent=2, sort_keys=True))
     return 0
+
+
+def cmd_payment_approve(args) -> int:
+    from protocol.payments import policy as policymod
+    from protocol.payments.verify import canonical_network
+    keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
+    approval = policymod.make_approval(
+        keypair, amount=args.amount, asset=args.asset,
+        network=canonical_network(args.network), pay_to=args.pay_to,
+        expires_at=int(time.time()) + args.expires_in, note=args.note,
+    )
+    text = json.dumps(approval, indent=2, sort_keys=True) + "\n"
+    if args.out:
+        target = Path(args.out).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        print(json.dumps({"ok": True, "approval": str(target),
+                          "terms_sha256": approval["terms_sha256"],
+                          "approver": approval["approver"]}, indent=2))
+    else:
+        print(text, end="")
+    return 0
+
+
+def cmd_payment_policy_check(args) -> int:
+    from protocol.payments import policy as policymod
+    from protocol.payments.verify import canonical_network
+    path = Path(args.policy).expanduser() if args.policy else \
+        paths.protocol_dir() / "x402-policy.json"
+    if not path.is_file():
+        print(f"no policy file at {path}; write one or pass --policy", file=sys.stderr)
+        return 2
+    approval = None
+    if args.approval:
+        approval = json.loads(Path(args.approval).expanduser().read_text(encoding="utf-8"))
+    try:
+        decision = policymod.SpendingPolicy.load(path).check(
+            amount=args.amount, asset=args.asset,
+            network=canonical_network(args.network), pay_to=args.pay_to,
+            spent_today=args.spent_today, approval=approval,
+        )
+    except policymod.PolicyError as exc:
+        print(json.dumps({"ok": False, "reason": str(exc)}, indent=2))
+        return 2
+    print(json.dumps(decision, indent=2, sort_keys=True))
+    return 0 if decision["ok"] else 1
 
 
 # ------------------------------------------------------------------ agent
@@ -1151,6 +1198,31 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--rpc-url")
     doctor.add_argument("--json", action="store_true")
     doctor.set_defaults(func=cmd_doctor)
+
+
+    approve = pay_actions.add_parser(
+        "approve", help="sign an x402 approval for exact payment terms")
+    approve.add_argument("--amount", type=int, required=True)
+    approve.add_argument("--asset", required=True)
+    approve.add_argument("--network", required=True)
+    approve.add_argument("--pay-to", required=True)
+    approve.add_argument("--expires-in", type=int, default=900)
+    approve.add_argument("--note")
+    approve.add_argument("--key", default="approver")
+    approve.add_argument("--key-dir")
+    approve.add_argument("--out")
+    approve.set_defaults(func=cmd_payment_approve)
+
+    policy_check = pay_actions.add_parser(
+        "policy-check", help="evaluate a payment against an x402 policy")
+    policy_check.add_argument("--amount", type=int, required=True)
+    policy_check.add_argument("--asset", required=True)
+    policy_check.add_argument("--network", required=True)
+    policy_check.add_argument("--pay-to", required=True)
+    policy_check.add_argument("--spent-today", type=int, default=0)
+    policy_check.add_argument("--approval")
+    policy_check.add_argument("--policy")
+    policy_check.set_defaults(func=cmd_payment_policy_check)
 
     return parser
 

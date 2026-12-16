@@ -137,7 +137,20 @@ atlas payment claim <invoice_id> --worker w1
 atlas payment fulfil <invoice_id> --worker w1 --result '{"ok":true}'
 atlas payment fail <invoice_id> --reason "inference crashed"
 atlas payment expire <invoice_id>
+
+# x402 facilitator policy (limits, allowlists, approvals)
+atlas payment approve --amount 250000 --asset USDC --network solana-devnet \
+  --pay-to <address> --expires-in 900 --key approver --out approval.json
+atlas payment policy-check --amount 250000 --asset USDC --network solana-devnet \
+  --pay-to <address> --approval approval.json
 ```
+
+The facilitator reads `x402-policy.json` from the protocol directory:
+per-transaction and daily limits, asset/network/recipient allowlists and an
+optional approver key. An approval is signed by the approver over the exact
+terms and an expiry, so it cannot authorize a different payment or outlive
+its window. `x402.settle` checks policy after cryptographic verification and
+before it produces any signature.
 
 States: `open -> paid -> working -> fulfilled`, with `failed`, `expired` and
 `cancelled` as explicit terminals. Claims are atomic in SQLite; a payment can
@@ -177,13 +190,15 @@ What the system enforces:
 * key files must be `0600` or they are refused (and reported by `doctor`);
 * settlement is checked against the node's network identity, not just a URL;
 * replaying a transaction is refused by a database constraint;
-* x402 facilitators co-sign only after a full transfer/mint/amount/owner check;
+* x402 facilitators co-sign only after a full transfer/mint/amount/owner check,
+  and optionally after an operator policy (limits, allowlists, signed approval);
 * receipts contain hashes only.
 
 What it does **not** do (yet):
 
-* no spending-limit or allowlist policy engine for outbound payments; invoices
-  are receive-side, and x402 only co-signs a fee-payer slot after verification;
+* the policy engine covers x402 facilitator co-signing, not the operator's own
+  chain writes (`model publish` is guarded by the mainnet refusal, not by a
+  budget);
 * no hardware wallet or remote signer integration;
 * no zero-knowledge or TEE attestation of inference;
 * no Ordinals-style taproot envelope on Bitcoin, so the commitment memo needs

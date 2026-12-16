@@ -195,12 +195,28 @@ def verify(payment: dict, required: dict, *, rpc: JsonRpc | None = None,
 
 
 def settle(payment: dict, required: dict, *, signer, rpc: JsonRpc | None = None,
-           account_lookup=None, confirm: bool = True) -> dict:
-    """Verify, co-sign as fee payer, broadcast and confirm."""
+           account_lookup=None, confirm: bool = True, policy=None,
+           approval: dict | None = None, spent_today: int = 0) -> dict:
+    """Verify, apply operator policy, co-sign as fee payer, broadcast, confirm.
+
+    ``policy`` is optional. When supplied it is evaluated after verification
+    and before any signature is produced, so a refused payment is never
+    broadcast.
+    """
     checked = verify(payment, required, rpc=rpc, account_lookup=account_lookup)
     if not checked.get("isValid"):
         return {"success": False, "errorReason": checked.get("invalidReason", "invalid"),
                 "network": required.get("network")}
+    if policy is not None:
+        decision = policy.check(
+            amount=int(required["maxAmountRequired"]), asset=required["asset"],
+            network=required["network"], pay_to=required["payTo"],
+            spent_today=spent_today, approval=approval,
+        )
+        if not decision["ok"]:
+            return {"success": False,
+                    "errorReason": "policy refused: " + "; ".join(decision["reasons"]),
+                    "network": required.get("network"), "policy": decision}
     network, _genesis = network_from_caip2(required["network"])
     if rpc is None:
         from .verify import solana_rpc

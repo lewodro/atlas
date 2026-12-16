@@ -9,10 +9,12 @@ from __future__ import annotations
 import base64
 import copy
 import json
+import time
 import unittest
 
 from protocol import keys
 from protocol.encoding import b58encode, b64encode
+from protocol.payments import policy as policy_mod
 from protocol.payments import svm, x402
 from protocol.payments.verify import SOLANA_GENESIS
 
@@ -198,6 +200,36 @@ class X402Tests(unittest.TestCase):
                              account_lookup=self._lookup())
         self.assertFalse(result["success"])
         self.assertEqual(self.rpc.sent, [])
+
+    def test_policy_is_enforced_before_broadcast(self):
+        policy = policy_mod.SpendingPolicy(max_per_transaction=1000)
+        result = x402.settle(self._payment(), self.required, signer=self.facilitator,
+                             rpc=self.rpc, account_lookup=self._lookup(),
+                             policy=policy)
+        self.assertFalse(result["success"])
+        self.assertIn("policy refused", result["errorReason"])
+        self.assertEqual(self.rpc.sent, [])
+
+    def test_separately_signed_approval_allows_settlement(self):
+        approver = keys.Keypair.generate()
+        policy = policy_mod.SpendingPolicy(
+            max_per_transaction=250_000, require_approval=True,
+            approver_public_key=approver.public_key,
+        )
+        denied = x402.settle(self._payment(), self.required, signer=self.facilitator,
+                             rpc=self.rpc, account_lookup=self._lookup(),
+                             policy=policy)
+        self.assertFalse(denied["success"])
+        self.assertEqual(self.rpc.sent, [])
+        approval = policy_mod.make_approval(
+            approver, amount=250_000, asset=MINT, network=self.required["network"],
+            pay_to=self.payer.address, expires_at=int(time.time()) + 60,
+        )
+        allowed = x402.settle(self._payment(), self.required, signer=self.facilitator,
+                              rpc=self.rpc, account_lookup=self._lookup(),
+                              policy=policy, approval=approval)
+        self.assertTrue(allowed["success"], allowed)
+        self.assertEqual(len(self.rpc.sent), 1)
 
     def test_transaction_hash_is_deterministic(self):
         first = self._payment()
