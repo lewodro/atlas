@@ -66,6 +66,157 @@ def _parse_locations(values: list[str]) -> list[dict]:
     return rows
 
 
+# ------------------------------------------------------------------ payment
+
+def _payments():
+    from protocol.payments.store import InvoiceStore
+    return InvoiceStore(paths.payments_db())
+
+
+def cmd_payment_invoice(args) -> int:
+    from protocol.payments.models import PaymentError, default_expiry
+    expires = args.expires_at or (default_expiry(args.expires_in)
+                                  if args.expires_in else None)
+    metadata = json.loads(args.metadata) if args.metadata else None
+    try:
+        invoice = _payments().create(
+            service=args.service, amount=args.amount, asset=args.asset,
+            network=args.network, pay_to=args.pay_to, description=args.description,
+            expires_at=expires, metadata=metadata,
+        )
+    except PaymentError as exc:
+        print(f"invoice: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(invoice.record(), indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_payment_list(args) -> int:
+    rows = [invoice.record() for invoice in _payments().list(args.status, args.limit)]
+    if args.json:
+        print(json.dumps(rows, indent=2, sort_keys=True))
+        return 0
+    if not rows:
+        print("no invoices")
+        return 0
+    for row in rows:
+        print(f"{row['invoice_id']}  {row['status']:<10} {row['paid_amount']}/"
+              f"{row['amount']} {row['asset']}  {row['network']}  {row['service']}")
+    return 0
+
+
+def cmd_payment_show(args) -> int:
+    store = _payments()
+    invoice = store.get(args.invoice_id)
+    if invoice is None:
+        print(f"unknown invoice: {args.invoice_id}", file=sys.stderr)
+        return 1
+    payload = {"invoice": invoice.record(), "settlements": store.settlements(invoice.id),
+               "events": store.events(invoice.id)}
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_payment_verify(args) -> int:
+    from protocol.payments import verify as verifier
+    from protocol.payments.models import PaymentError
+    invoice = _payments().get(args.invoice_id)
+    if invoice is None:
+        print(f"unknown invoice: {args.invoice_id}", file=sys.stderr)
+        return 1
+    try:
+        result = verifier.verify(invoice, args.tx,
+                                 min_confirmations=args.min_confirmations)
+    except (PaymentError, OSError) as exc:
+        print(json.dumps({"ok": False, "reason": str(exc)}, indent=2))
+        return 1
+    print(json.dumps({
+        "ok": True, "amount": result.amount, "asset": result.asset,
+        "pay_to": result.pay_to, "payer": result.payer,
+        "confirmations": result.confirmations, "block": result.block,
+        "evidence": result.evidence,
+    }, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_payment_settle(args) -> int:
+    from protocol.payments import verify as verifier
+    from protocol.payments.models import PaymentError
+    store = _payments()
+    invoice = store.get(args.invoice_id)
+    if invoice is None:
+        print(f"unknown invoice: {args.invoice_id}", file=sys.stderr)
+        return 1
+    try:
+        evidence = verifier.verify(invoice, args.tx,
+                                   min_confirmations=args.min_confirmations)
+        result = store.record_settlement(invoice.id, evidence, invoice.network, args.tx)
+    except PaymentError as exc:
+        print(json.dumps({"ok": False, "reason": str(exc)}, indent=2))
+        return 1
+    except OSError as exc:
+        print(json.dumps({"ok": False, "reason": str(exc)}, indent=2))
+        return 1
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_payment_claim(args) -> int:
+    from protocol.payments.models import PaymentError
+    try:
+        result = _payments().claim(args.invoice_id, args.worker)
+    except PaymentError as exc:
+        print(f"claim refused: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result.get("claimed") else 1
+
+
+def cmd_payment_fulfil(args) -> int:
+    from protocol.payments.models import PaymentError
+    result = json.loads(args.result) if args.result else None
+    try:
+        invoice = _payments().fulfil(args.invoice_id, worker=args.worker, result=result)
+    except PaymentError as exc:
+        print(f"fulfil refused: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(invoice.record(), indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_payment_fail(args) -> int:
+    from protocol.payments.models import PaymentError
+    try:
+        invoice = _payments().fail(args.invoice_id, args.reason)
+    except PaymentError as exc:
+        print(f"fail refused: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(invoice.record(), indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_payment_expire(args) -> int:
+    from protocol.payments.models import PaymentError
+    try:
+        invoice = _payments().expire(args.invoice_id)
+    except PaymentError as exc:
+        print(f"expire refused: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(invoice.record(), indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_payment_cancel(args) -> int:
+    from protocol.payments.models import PaymentError
+    try:
+        invoice = _payments().cancel(args.invoice_id, args.reason)
+    except PaymentError as exc:
+        print(f"cancel refused: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(invoice.record(), indent=2, sort_keys=True))
+    return 0
+
+
 # ------------------------------------------------------------------ agent
 
 def _load_key(args) -> keymod.Keypair:
@@ -705,6 +856,71 @@ def build_parser() -> argparse.ArgumentParser:
     agent_link.add_argument("--key", default="agent")
     agent_link.add_argument("--key-dir")
     agent_link.set_defaults(func=cmd_agent_link_payment)
+
+    payment = groups.add_parser("payment", help="invoices, settlement and x402")
+    pay_actions = payment.add_subparsers(dest="action", required=True)
+
+    invoice = pay_actions.add_parser("invoice", help="create an invoice")
+    invoice.add_argument("--service", required=True)
+    invoice.add_argument("--amount", type=int, required=True,
+                         help="integer atomic units")
+    invoice.add_argument("--asset", required=True)
+    invoice.add_argument("--network", required=True)
+    invoice.add_argument("--pay-to", required=True)
+    invoice.add_argument("--description")
+    invoice.add_argument("--expires-in", type=int, help="seconds from now")
+    invoice.add_argument("--expires-at")
+    invoice.add_argument("--metadata", help="JSON object")
+    invoice.set_defaults(func=cmd_payment_invoice)
+
+    listing = pay_actions.add_parser("list", help="invoices")
+    listing.add_argument("--status")
+    listing.add_argument("--limit", type=int, default=50)
+    listing.add_argument("--json", action="store_true")
+    listing.set_defaults(func=cmd_payment_list)
+
+    show = pay_actions.add_parser("show", help="one invoice with evidence")
+    show.add_argument("invoice_id")
+    show.set_defaults(func=cmd_payment_show)
+
+    verify_cmd = pay_actions.add_parser(
+        "verify", help="read-only settlement check; records nothing")
+    verify_cmd.add_argument("invoice_id")
+    verify_cmd.add_argument("--tx", required=True)
+    verify_cmd.add_argument("--min-confirmations", type=int, default=1)
+    verify_cmd.set_defaults(func=cmd_payment_verify)
+
+    settle = pay_actions.add_parser(
+        "settle", help="verify and record a settlement against an invoice")
+    settle.add_argument("invoice_id")
+    settle.add_argument("--tx", required=True)
+    settle.add_argument("--min-confirmations", type=int, default=1)
+    settle.set_defaults(func=cmd_payment_settle)
+
+    claim = pay_actions.add_parser("claim", help="atomically claim a paid invoice")
+    claim.add_argument("invoice_id")
+    claim.add_argument("--worker", required=True)
+    claim.set_defaults(func=cmd_payment_claim)
+
+    fulfil = pay_actions.add_parser("fulfil", help="mark delivered")
+    fulfil.add_argument("invoice_id")
+    fulfil.add_argument("--worker")
+    fulfil.add_argument("--result", help="JSON object")
+    fulfil.set_defaults(func=cmd_payment_fulfil)
+
+    fail = pay_actions.add_parser("fail", help="record failed delivery")
+    fail.add_argument("invoice_id")
+    fail.add_argument("--reason", required=True)
+    fail.set_defaults(func=cmd_payment_fail)
+
+    expire = pay_actions.add_parser("expire", help="expire an unpaid invoice")
+    expire.add_argument("invoice_id")
+    expire.set_defaults(func=cmd_payment_expire)
+
+    cancel = pay_actions.add_parser("cancel", help="cancel an open or paid invoice")
+    cancel.add_argument("invoice_id")
+    cancel.add_argument("--reason", default="cancelled by operator")
+    cancel.set_defaults(func=cmd_payment_cancel)
 
     return parser
 

@@ -18,6 +18,7 @@ from typing import Iterable
 
 from .canonical import sha256_file
 from .manifest import ManifestError, _safe_relpath
+from .net import open_url
 
 USER_AGENT = "atlas-protocol/1"
 
@@ -87,7 +88,7 @@ class Store:
                     shutil.copyfileobj(handle, out, length=1024 * 1024)
             else:
                 request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-                with urllib.request.urlopen(request, timeout=timeout) as response, open(temporary, "wb") as out:
+                with open_url(request, timeout=timeout) as response, open(temporary, "wb") as out:
                     shutil.copyfileobj(response, out, length=1024 * 1024)
             actual = sha256_file(temporary)
             if actual != digest:
