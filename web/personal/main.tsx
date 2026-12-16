@@ -114,6 +114,10 @@ function App() {
     [lens, setLens] = useState<Context[] | null>(null),
     [selectedMemory, setSelectedMemory] = useState<Message | null>(null),
     [memoryText, setMemoryText] = useState(""),
+    [memoryConfirmed, setMemoryConfirmed] = useState(false),
+    [filePreview, setFilePreview] = useState<
+      (Attachment & { content: string }) | null
+    >(null),
     [onboarding, setOnboarding] = useState(false),
     [theme, setTheme] = useState(() => stored("atlas.appearance", "system")),
     [models, setModels] = useState<string[]>([]),
@@ -185,6 +189,12 @@ function App() {
     setConversations([]);
     setCid(null);
     setDraft("");
+    setAttachments([]);
+    setLens(null);
+    setFilePreview(null);
+    setSelectedMemory(null);
+    setOnboarding(false);
+    setTemporary(false);
     setSettings(false);
     setBusy(false);
   }
@@ -578,6 +588,15 @@ function App() {
     if (!popup) location.assign("/workspace");
     setWorkspace(false);
   }
+  async function previewFile(id: string) {
+    try {
+      setFilePreview(
+        await api<Attachment & { content: string }>("attachment/" + id),
+      );
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }
   function closeOnboarding() {
     setOnboarding(false);
     try {
@@ -930,10 +949,14 @@ function App() {
                           </div>
                         )}
                         {m.attachments?.map((a) => (
-                          <span className="file-chip" key={a.id}>
+                          <button
+                            className="file-chip"
+                            key={a.id}
+                            onClick={() => void previewFile(a.id)}
+                          >
                             <FileText size={13} />
                             {a.name}
-                          </span>
+                          </button>
                         ))}
                         {m.content && (
                           <div className="message-actions">
@@ -957,7 +980,8 @@ function App() {
                                 <button
                                   onClick={() => {
                                     setSelectedMemory(m);
-                                    setMemoryText(m.content);
+                                    setMemoryText(m.content.slice(0, 4000));
+                                    setMemoryConfirmed(m.role === "user");
                                   }}
                                 >
                                   <Plus size={13} /> Save to memory
@@ -1297,6 +1321,7 @@ function App() {
                   kind: "semantic",
                   conversation_id: cid,
                   message_id: selectedMemory.id,
+                  confirmed: memoryConfirmed,
                 });
                 await refreshMemories();
                 setSelectedMemory(null);
@@ -1325,6 +1350,20 @@ function App() {
                 rows={6}
                 required
                 autoFocus
+              />
+            </label>
+            <label className="toggle-row">
+              <span>
+                I’ve checked this fact
+                <small>
+                  Unconfirmed memories stay out of retrieval until you activate
+                  them.
+                </small>
+              </span>
+              <input
+                type="checkbox"
+                checked={memoryConfirmed}
+                onChange={(e) => setMemoryConfirmed(e.target.checked)}
               />
             </label>
             <div className="modal-actions">
@@ -1367,6 +1406,23 @@ function App() {
               Delete conversation
             </button>
           </div>
+        </Modal>
+      )}
+      {filePreview && (
+        <Modal
+          title={filePreview.name}
+          onClose={() => setFilePreview(null)}
+          wide
+        >
+          {filePreview.mime.startsWith("image/") ? (
+            <img
+              className="attachment-preview"
+              alt={filePreview.name}
+              src={`data:${filePreview.mime};base64,${filePreview.content}`}
+            />
+          ) : (
+            <pre className="attachment-text">{filePreview.content}</pre>
+          )}
         </Modal>
       )}
       {onboarding && (

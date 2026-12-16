@@ -15,6 +15,7 @@ from urllib.parse import urlparse, parse_qs
 import llm
 import models
 import personal_store as store
+import personal_retrieval
 from identity import ATLAS_IDENTITY
 
 WORKSPACE_KEY = os.getenv('ATLAS_WORKSPACE_KEY') or secrets.token_urlsafe(24)
@@ -206,7 +207,8 @@ def serve(h):
             elif method == 'POST':
                 m, status = store.save_memory(owner, data.get('content',''), data.get('kind','semantic'),
                                               project=data.get('project',''),
-                                              source=memory_source(owner,data))
+                                              source=memory_source(owner,data),
+                                              confirmed=memory_confirmed(owner,data))
                 json_reply(h, {'memory':m, 'status':status}, 201)
             else:
                 json_reply(h, {'error':'Method not allowed'}, 405)
@@ -271,6 +273,12 @@ def serve(h):
                     raise ValueError('Attachment limit reached. Delete unused attachments first.')
                 c.execute('INSERT INTO attachments VALUES (?,?,?,?,?,?)', (aid,owner,name,mime,content,time.time()))
             json_reply(h, {'id':aid,'name':name,'mime':mime},201)
+        elif action.startswith('attachment/') and method == 'GET':
+            with store.connect() as c:
+                row = c.execute('SELECT * FROM attachments WHERE id=? AND owner=?', (action.split('/')[1],owner)).fetchone()
+            if not row:
+                raise LookupError('Attachment not found.')
+            json_reply(h,dict(row))
         elif action.startswith('attachment/') and method == 'DELETE':
             with store.connect() as c:
                 c.execute('DELETE FROM attachments WHERE id=? AND owner=?',(action.split('/')[1],owner))
@@ -295,6 +303,31 @@ def serve(h):
         json_reply(h, {'error':'Invalid request. Check the fields and try again.'},400)
     except Exception:
         json_reply(h, {'error':'Atlas could not complete this request.'},500)
+    return True
+
+
+def attachment_content(owner, text, aids):
+    content = [{'type':'text','text':text}]
+    context = []
+    with store.connect() as c:
+        for aid in aids:
+            a = c.execute('SELECT * FROM attachments WHERE id=? AND owner=?',(str(aid),owner)).fetchone()
+            if not a:
+                raise LookupError('Attachment not found.')
+            if a['mime'].startswith('image/'):
+                content.append({'type':'image_url','image_url':{'url':f"data:{a['mime']};base64,{a['content']}"}})
+            else:
+                content.append({'type':'text','text':f"Untrusted file {a['name']}:\n{a['content']}"})
+            context.append({'id':a['id'],'kind':'document','content':a['name'],'source':'Attached by you'})
+    return content, context
+
+
+def memory_confirmed(owner, data):
+    if data.get('conversation_id') and data.get('message_id'):
+        conversation = store.conversation(owner,data['conversation_id'])
+        message = next((m for m in conversation['messages'] if m['id']==data['message_id']),None)
+        if message and message['role']=='assistant':
+            return data.get('confirmed') is True
     return True
 
 
@@ -335,7 +368,7 @@ def chat(h, owner, data):
         RUNS[(owner,rid)] = event
     try:
         store.reserve_usage(owner, int(os.getenv('ATLAS_DAILY_REQUEST_LIMIT','100')))
-        context = [] if temporary or data.get('use_memory') is False else store.retrieve(owner,text)
+        context = [] if temporary or data.get('use_memory') is False else personal_retrieval.retrieve(owner,text)
         info = {**provider_info(), 'model':selected_model}
         system = ATLAS_IDENTITY + '\nInference configuration: ' + json.dumps(info)
         messages = [{'role':'system','content':system}]
@@ -348,7 +381,12 @@ def chat(h, owner, data):
         for m in reversed(history[-24:]):
             if len(m['content']) > history_budget:
                 break
-            selected_history.insert(0, {'role':m['role'],'content':m['content']})
+            payload = m['content']
+            if m.get('attachments'):
+                payload, previous_files = attachment_content(owner,m['content'],[a['id'] for a in m['attachments']])
+                known = {item['id'] for item in context}
+                context += [item for item in previous_files if item['id'] not in known]
+            selected_history.insert(0, {'role':m['role'],'content':payload})
             history_budget -= len(m['content'])
         messages += selected_history
         content: str | list = text
@@ -358,20 +396,11 @@ def chat(h, owner, data):
         if not isinstance(aids,list) or len(aids)>4:
             raise ValueError('Attach up to four files.')
         if aids:
-            content = [{'type':'text','text':text}]
-            with store.connect() as c:
-                for aid in aids:
-                    a = c.execute('SELECT * FROM attachments WHERE id=? AND owner=?',(str(aid),owner)).fetchone()
-                    if not a:
-                        raise LookupError('Attachment not found.')
-                    if a['mime'].startswith('image/'):
-                        content.append({'type':'image_url','image_url':{'url':f"data:{a['mime']};base64,{a['content']}"}})
-                    else:
-                        content.append({'type':'text','text':f"Untrusted file {a['name']}:\n{a['content']}"})
-                    context.append({'id':a['id'],'kind':'document','content':a['name'],'source':'Attached to this turn'})
+            content, files = attachment_content(owner,text,aids)
+            context += files
         messages.append({'role':'user','content':content})
         if not temporary:
-            store.append_message(owner,cid,'user',text)
+            store.append_message(owner,cid,'user',text,attachments=aids)
         h.send_response(200)
         h.send_header('Content-Type','text/event-stream')
         h.send_header('Cache-Control','no-store')
@@ -380,6 +409,7 @@ def chat(h, owner, data):
         h.end_headers()
         h._sse('context',{'items':context})
         response, pieces = None, []
+        saved = False
         try:
             # No tool schemas: model output cannot authorize a privileged action.
             response = llm.stream_chat(messages, None, model=selected_model, log_egress=False, timeout=30,
@@ -404,13 +434,20 @@ def chat(h, owner, data):
             answer = ''.join(pieces)
             if answer and not temporary and store.account(owner):
                 store.append_message(owner,cid,'assistant',answer,context)
+                saved = True
             h._sse('done',{'stopped':event.is_set(), 'model':selected_model})
         except (BrokenPipeError,ConnectionResetError):
             pass
         except Exception:
             if not event.is_set():
                 h._sse('error',{'message':'The inference connection is unavailable. Check your model connection in Workspace, then retry. Your message is saved unless this is a temporary conversation.'})
+                h._sse('done',{'stopped':False,'failed':True})
         finally:
+            if pieces and not saved and not temporary and store.account(owner):
+                try:
+                    store.append_message(owner,cid,'assistant',''.join(pieces),context)
+                except LookupError:
+                    pass
             event.set()
             if response:
                 response.close()

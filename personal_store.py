@@ -60,9 +60,18 @@ def migrate():
           confirmed INTEGER NOT NULL DEFAULT 1, confidence REAL NOT NULL DEFAULT 1,
           conflict TEXT, created REAL NOT NULL, updated REAL NOT NULL);
         CREATE INDEX IF NOT EXISTS personal_memories_owner ON personal_memories(owner, active);
+        CREATE TABLE IF NOT EXISTS personal_vectors (
+          owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+          memory TEXT PRIMARY KEY REFERENCES personal_memories(id) ON DELETE CASCADE,
+          fingerprint TEXT NOT NULL, vector TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS attachments (
           id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
           name TEXT NOT NULL, mime TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS message_attachments (
+          message TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+          attachment TEXT NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+          owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+          PRIMARY KEY(message,attachment));
         CREATE TABLE IF NOT EXISTS usage (
           owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, day TEXT NOT NULL,
           requests INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(owner, day));
@@ -177,7 +186,7 @@ def save_memory(owner, content, kind='semantic', source='Explicitly saved', proj
         c.execute('''INSERT INTO personal_memories
           (id,owner,kind,content,source,project,active,confirmed,confidence,conflict,created,updated)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-          (mid, owner, kind, content, str(source)[:200], project, not bool(conflict), confirmed,
+          (mid, owner, kind, content, str(source)[:200], project, confirmed and not bool(conflict), confirmed,
            1.0 if confirmed else .5, conflict, now, now))
     return next(m for m in memories(owner) if m['id'] == mid), 'review' if conflict else 'saved'
 
@@ -200,6 +209,7 @@ def update_memory(owner, mid, data):
           (content, kind, active, confirmed, 1 if confirmed else .5,
            str(data.get('project', current['project']))[:120], time.time(), mid, owner))
         scrub_context(c, owner, mid)
+        c.execute('DELETE FROM personal_vectors WHERE owner=? AND memory=?', (owner,mid))
 
 
 def scrub_context(c, owner, mid):
@@ -261,14 +271,23 @@ def conversation(owner, cid):
         messages = [dict(r) for r in c.execute('SELECT * FROM messages WHERE conversation=? AND owner=? ORDER BY created,id', (cid, owner))]
     for m in messages:
         m['context'] = json.loads(m['context'])
+        with connect() as c:
+            m['attachments'] = [dict(r) for r in c.execute('''SELECT a.id,a.name,a.mime FROM attachments a
+                JOIN message_attachments ma ON ma.attachment=a.id WHERE ma.message=? AND ma.owner=? AND a.owner=?''',
+                (m['id'],owner,owner))]
     return {**dict(row), 'messages': messages}
 
 
-def append_message(owner, cid, role, content, context=None):
+def append_message(owner, cid, role, content, context=None, attachments=None):
     conversation(owner, cid)
     mid, now = uuid.uuid4().hex, time.time()
     with connect() as c:
         c.execute('INSERT INTO messages VALUES (?,?,?,?,?,?,?)', (mid, cid, owner, role, content, json.dumps(context or []), now))
+        for aid in attachments or []:
+            row = c.execute('SELECT id FROM attachments WHERE id=? AND owner=?',(aid,owner)).fetchone()
+            if not row:
+                raise LookupError('Attachment not found.')
+            c.execute('INSERT INTO message_attachments VALUES (?,?,?)',(mid,aid,owner))
         c.execute('UPDATE conversations SET updated=? WHERE id=? AND owner=?', (now, cid, owner))
         if role == 'user':
             c.execute("UPDATE conversations SET title=? WHERE id=? AND owner=? AND title='New conversation'", (content[:80], cid, owner))
@@ -321,10 +340,16 @@ def branch(owner, cid, mid):
         raise LookupError('Message not found.')
     new_id = create_conversation(owner, data['title']+' · branch')
     for m in data['messages'][:data['messages'].index(target)]:
-        append_message(owner, new_id, m['role'], m['content'], m['context'])
+        append_message(owner, new_id, m['role'], m['content'], m['context'], [a['id'] for a in m['attachments']])
     return new_id
 
 
 def export(owner):
     return {'format': 'atlas-personal', 'version': 1, 'account': account(owner),
-            'memories': memories(owner), 'conversations': [conversation(owner, c['id']) for c in conversations(owner)]}
+            'memories': memories(owner), 'conversations': [conversation(owner, c['id']) for c in conversations(owner)],
+            'attachments': export_attachments(owner)}
+
+
+def export_attachments(owner):
+    with connect() as c:
+        return [dict(r) for r in c.execute('SELECT * FROM attachments WHERE owner=?', (owner,))]

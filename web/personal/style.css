@@ -2407,3 +2407,21 @@ blockquote {
     animation: none !important;
   }
 }
+
+.attachment-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 65dvh;
+  object-fit: contain;
+  margin: auto;
+}
+.attachment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 65dvh;
+  overflow: auto;
+  font: 12px/1.8 monospace;
+  background: var(--side);
+  padding: 15px;
+  border-radius: 5px;
+}
