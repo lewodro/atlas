@@ -9,7 +9,7 @@
       "chain": "solana",
       "manifest_hash": "0ae3bc8d9f46bc88196aad7712eecbf3de2d24fd7e4e465a80bf925fd3317d7b",
       "memo": {
-        "at": 1797388445,
+        "at": 1797411134,
         "mc": "02caff350030f104d5c93816556604f40d4297394e40c0ae5f3e1d7469801649",
         "mh": "0ae3bc8d9f46bc88196aad7712eecbf3de2d24fd7e4e465a80bf925fd3317d7b",
         "msig": "1vGr3i66DCzb3gfJjvwmBhBpI7gB+l/42yiusS6+QjRq4HUtAP7OjAd9mdtaVacqvmnfA9aifO2+qRpypO8yCA==",
@@ -17,14 +17,17 @@
         "p": "atlas-model/1",
         "pub": "mfAvZG/KuwupOyxbGROj9WzjI+tAVr7umrZo1XIuen0=",
         "rel": "atl-0d84ac4d9ed126d2f8fb7e0d93ab404c",
-        "sig": "pTWDZoadRtoKIohsqrNVKhC8yhEPAqwctDf9+mFxZ8PbhCcJRmtMh+ziNev/aUOG2KtDubTvmFYETEIulxBaAg=="
+        "sig": "3mtYbl7d5YixNnKCIygEANxhHupNcSCPLZFELYx7CLO2uXGxfD1lSq7pVh+WEBonLUln5rw0bN9BRQn6GfRAAw=="
       },
       "model_commitment": "02caff350030f104d5c93816556604f40d4297394e40c0ae5f3e1d7469801649",
       "network": "localnet",
+      "note": "Re-published after a validator restart dropped transaction history; the manifest and its commitments are unchanged.",
       "publisher": "BMuoKq6t9STyhw5MeUfF9kYV6GKycCiSZJtafUyySajn",
       "release_id": "atl-0d84ac4d9ed126d2f8fb7e0d93ab404c",
-      "tx": "4y3FwHcbGtr6fuhh42Wc2LXordaNVBxMehgssJR8qi7zUwQHTZTLxqTKYXGEERtbuj3KMfqGSeAESL4KSEizVFtt",
-      "verified": "atlas model check ... --manifest docs/evidence/genesis-0.1-manifest.json -> ok=true"
+      "slot": 3548,
+      "status": "confirmed",
+      "tx": "5PaCZPv2tfqaQPpPod9mThmxtiPXkzPB9tGcf1SNNpdayDSG4AHvTf68jMqDqkGDFQjVFmnL4zNo2xyjuYsDjDYA",
+      "verified": "atlas model check ... --chain solana --network localnet --manifest docs/evidence/genesis-0.1-manifest.json -> ok=true"
     },
     {
       "block": 2,
