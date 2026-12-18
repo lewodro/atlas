@@ -732,7 +732,9 @@ async function removeSession(s) {
   await refreshStats();
   if (s.id === state.current) {
     state.current = null;
-    if (state.sessions.length) await openSession(state.sessions[0].id);
+    const handoff = new URLSearchParams(location.search).get("handoff");
+  if (handoff && state.sessions.some(s => s.id === handoff)) await openSession(handoff);
+  else if (state.sessions.length) await openSession(state.sessions[0].id);
     else await newChat();
   }
 }
@@ -2064,7 +2066,9 @@ function deleteSelected() {
     setSelecting(false);
     if (failed.length) alert(`${failed.length} ${noun} could not be deleted.`);
     if (!state.current) {
-      if (state.sessions.length) await openSession(state.sessions[0].id);
+      const handoff = new URLSearchParams(location.search).get("handoff");
+  if (handoff && state.sessions.some(s => s.id === handoff)) await openSession(handoff);
+  else if (state.sessions.length) await openSession(state.sessions[0].id);
       else await newChat();
     }
   }).catch((err) => alert(err.message));
@@ -2151,7 +2155,9 @@ document.addEventListener("keydown", (e) => {
   await refreshSkills().catch(() => {});
   refreshArtifacts().catch(() => {});
   await refreshSessions();
-  if (state.sessions.length) await openSession(state.sessions[0].id);
+  const handoff = new URLSearchParams(location.search).get("handoff");
+  if (handoff && state.sessions.some(s => s.id === handoff)) await openSession(handoff);
+  else if (state.sessions.length) await openSession(state.sessions[0].id);
   else await newChat();
 
   if (state.usageOpen) refreshMemories().then(renderUsagePanel).catch(() => {});

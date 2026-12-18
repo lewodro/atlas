@@ -226,6 +226,21 @@ function App() {
     }
   }, [me?.account.id, refreshMemories, refreshConversations, notify]);
   useEffect(() => {
+    if (!me) return;
+    let previous: string | null = null;
+    try {
+      previous = sessionStorage.getItem("atlas.active." + me.account.id);
+    } catch {}
+    if (previous && previous !== "new") void openConversation(previous);
+    else setDraft(loadDraft(null, false));
+  }, [me?.account.id]);
+  useEffect(() => {
+    if (me && !temporary)
+      try {
+        sessionStorage.setItem("atlas.active." + me.account.id, cid || "new");
+      } catch {}
+  }, [cid, temporary, me?.account.id]);
+  useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
       document.documentElement.dataset.mode =
@@ -330,6 +345,8 @@ function App() {
     }
   }
   function navigate(env: Environment) {
+    if (env !== "personal")
+      void refreshMemories().catch((e) => notify((e as Error).message));
     startTransition(() => {
       setEnvironment(env);
       setMenu(false);
@@ -468,6 +485,10 @@ function App() {
       }
     } catch (e) {
       if ((e as Error).name !== "AbortError" && requestId.current === rid) {
+        if (e instanceof ApiError && e.status === 401) {
+          resetLocal();
+          return;
+        }
         setError((e as Error).message);
         persistDraft(text, id, temp);
         setPresence("disconnected");
@@ -583,10 +604,20 @@ function App() {
       notify("Voice input could not start.");
     }
   }
-  async function openWorkspace() {
-    const popup = window.open("/workspace", "_blank", "noopener,noreferrer");
-    if (!popup) location.assign("/workspace");
-    setWorkspace(false);
+  async function openWorkspace(includeContext = false) {
+    try {
+      await stop();
+      let target = "/workspace";
+      if (includeContext && cid && !temporary) {
+        const result = await api<{ session_id: string }>("handoff", "POST", {
+          conversation_id: cid,
+        });
+        target += "?handoff=" + encodeURIComponent(result.session_id);
+      }
+      location.assign(target);
+    } catch (e) {
+      notify((e as Error).message);
+    }
   }
   async function previewFile(id: string) {
     try {
@@ -680,8 +711,7 @@ function App() {
           </button>
           <button
             onClick={() => {
-              if (me.workspace) void openWorkspace();
-              else setWorkspace(true);
+              setWorkspace(true);
             }}
             title="Workspace"
           >
@@ -722,6 +752,7 @@ function App() {
         </div>
         <button
           className="new-conversation"
+          aria-label="New conversation"
           onClick={() => void newConversation()}
         >
           <Plus size={18} /> New conversation<span>↗</span>
@@ -1188,6 +1219,7 @@ function App() {
                     <label>
                       Intelligence
                       <select
+                        aria-label="Intelligence"
                         value={model}
                         onChange={(e) => setModel(e.target.value)}
                       >
@@ -1269,8 +1301,13 @@ function App() {
       )}{" "}
       {workspace && (
         <WorkspaceGate
-          onClose={() => setWorkspace(false)}
-          onOpen={() => void openWorkspace()}
+          authorized={me.workspace}
+          onClose={() => {
+            setWorkspace(false);
+            void refreshMe();
+          }}
+          hasConversation={!!cid && !temporary}
+          onOpen={(include) => void openWorkspace(include)}
           notify={notify}
         />
       )}{" "}

@@ -65,6 +65,11 @@ export const RichText = memo(function RichText({ text }: { text: string }) {
               {children}
             </a>
           ),
+          img: ({ alt, src }) => (
+            <a href={src} target="_blank" rel="noopener noreferrer">
+              Image: {alt || "Open external image"}
+            </a>
+          ),
           table: ({ children, ...p }) => (
             <div className="table-scroll" tabIndex={0}>
               <table {...p}>{children}</table>

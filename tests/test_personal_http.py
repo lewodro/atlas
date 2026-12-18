@@ -63,7 +63,7 @@ class PersonalHTTP(unittest.TestCase):
     def test_host_origin_content_type_and_remote_headers(self):
         for headers in ({'Origin':'https://evil.test'},{'Host':'evil.test'},{'Content-Type':'text/plain'}):
             self.assertEqual(self.request('/api/personal/memories','POST',{'content':'x'},self.a,headers)[0],403)
-        with patch.dict('os.environ',{'ATLAS_TRUST_PROXY':'1'}):
+        with patch.dict('os.environ',{'ATLAS_TRUST_PROXY':'1','ATLAS_PUBLIC_ORIGIN':'https://atlas.example'}):
             status,_,_=self.request('/api/personal/me',cookie=self.a,headers={'X-Forwarded-Proto':'https','Host':'atlas.example'})
             self.assertEqual(status,200)
             self.assertFalse(api.secure(SimpleNamespace(client_address=('203.0.113.5',1),headers={'X-Forwarded-Proto':'https'})))
@@ -114,6 +114,27 @@ class PersonalHTTP(unittest.TestCase):
         self.assertEqual(status,404)
         self.assertEqual(self.request('/api/personal/attachment','POST',{'name':'x','mime':'text/html','content':'<script>x</script>'},self.a)[0],400)
         self.assertEqual(self.request('/api/personal/attachment','POST',{'name':'x','mime':'text/plain','content':'password=secret'},self.a)[0],400)
+
+    def test_workspace_grant_is_local_owned_and_handoff_is_explicit(self):
+        _,created,_=self.request('/api/personal/conversations','POST',{},self.a)
+        cid=created['id']
+        owner=store.authenticate(self.a.split('=',1)[1])
+        store.append_message(owner,cid,'user','Bring my project context')
+        self.assertEqual(self.request('/api/personal/handoff','POST',{'conversation_id':cid},self.a)[0],403)
+        status,_,grant=self.request('/api/personal/workspace','POST',{'key':api.WORKSPACE_KEY},self.a)
+        self.assertEqual(status,200)
+        operator_cookie=self.a+'; '+grant.split(';')[0]
+        self.assertEqual(self.request('/api/profiles',cookie=operator_cookie)[0],200)
+        stolen=self.b+'; '+grant.split(';')[0]
+        self.assertEqual(self.request('/api/profiles',cookie=stolen)[0],403)
+        with patch.object(server.memory,'create_session',return_value='handoff-id'), \
+             patch.object(server.memory,'update_session') as rename, \
+             patch.object(server.memory,'log_turn') as log:
+            status,result,_=self.request('/api/personal/handoff','POST',{'conversation_id':cid},operator_cookie)
+            self.assertEqual(status,201)
+            self.assertEqual(result['session_id'],'handoff-id')
+            self.assertIn('Bring my project context',str(log.call_args))
+        self.assertEqual(self.request('/protocol',cookie=self.b)[0],403)
 
     def test_logout_revokes_and_account_deletion_requires_password(self):
         self.assertEqual(self.request('/api/personal/account','DELETE',{'password':'wrong'},self.a)[0],400)

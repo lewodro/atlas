@@ -296,7 +296,14 @@ def append_message(owner, cid, role, content, context=None, attachments=None):
 
 def delete_conversation(owner, cid):
     with connect() as c:
+        files = [r[0] for r in c.execute('''SELECT ma.attachment FROM message_attachments ma
+            JOIN messages m ON m.id=ma.message WHERE m.conversation=? AND ma.owner=?''',(cid,owner))]
         c.execute('DELETE FROM conversations WHERE id=? AND owner=?', (cid, owner))
+        for aid in files:
+            in_use=c.execute('SELECT 1 FROM message_attachments WHERE attachment=? AND owner=?',(aid,owner)).fetchone()
+            if not in_use:
+                c.execute('DELETE FROM attachments WHERE id=? AND owner=?',(aid,owner))
+                scrub_context(c,owner,aid)
 
 
 def truncate(owner, cid, mid):
@@ -353,3 +360,10 @@ def export(owner):
 def export_attachments(owner):
     with connect() as c:
         return [dict(r) for r in c.execute('SELECT * FROM attachments WHERE owner=?', (owner,))]
+
+
+def prune_attachments(owner):
+    with connect() as c:
+        c.execute('''DELETE FROM attachments WHERE owner=? AND created<? AND NOT EXISTS
+            (SELECT 1 FROM message_attachments ma WHERE ma.attachment=attachments.id AND ma.owner=?)''',
+            (owner,time.time()-86400,owner))

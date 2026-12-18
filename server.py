@@ -581,7 +581,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _legacy_access(self):
         path = urlparse(self.path).path
-        if path.startswith('/api/') or path == '/workspace':
+        if path.startswith('/api/') or path in {'/workspace','/protocol'}:
             try:
                 personal_api.guard(self)
             except PermissionError:
@@ -591,6 +591,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({'error': 'Unlock Workspace from Atlas using the local terminal key.'}, 403)
                 return False
         return True
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(30)
 
     def end_headers(self):
         self.send_header('X-Content-Type-Options', 'nosniff')
@@ -1321,11 +1325,11 @@ def main() -> int:
     if "--port" in args:
         PORT = int(args[args.index("--port") + 1])
     # Local-only by default. Containers and deliberately exposed servers set
-    # ATLAS_HOST=0.0.0.0 and must add authentication at the network layer.
+    # Remote/container binding requires an explicitly trusted HTTPS proxy.
     host = os.getenv("ATLAS_HOST", "127.0.0.1").strip() or "127.0.0.1"
 
-    if host not in ("127.0.0.1", "::1", "localhost"):
-        raise SystemExit("Bind Atlas to loopback and use an HTTPS reverse proxy with ATLAS_TRUST_PROXY=1 for remote access.")
+    if host not in ("127.0.0.1", "::1", "localhost") and not (os.getenv("ATLAS_TRUST_PROXY")=="1" and os.getenv("ATLAS_PUBLIC_ORIGIN", "").startswith("https://") and os.getenv("ATLAS_PROXY_IPS")):
+        raise SystemExit("Remote binding requires ATLAS_TRUST_PROXY=1, an HTTPS ATLAS_PUBLIC_ORIGIN and explicit ATLAS_PROXY_IPS. Prefer loopback behind a local proxy.")
 
     open_browser = "--open" in args
     exit_with_browser = open_browser and "--stay-open" not in args

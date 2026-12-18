@@ -188,14 +188,19 @@ export function WorkspaceGate({
   onClose,
   onOpen,
   notify,
+  hasConversation,
+  authorized = false,
 }: {
   onClose: () => void;
-  onOpen: () => void;
+  onOpen: (includeContext?: boolean) => void;
+  hasConversation?: boolean;
+  authorized?: boolean;
   notify: (message: string) => void;
 }) {
   const [key, setKey] = useState(""),
     [busy, setBusy] = useState(false),
-    [granted, setGranted] = useState(false);
+    [granted, setGranted] = useState(authorized),
+    [includeContext, setIncludeContext] = useState(false);
   return (
     <Modal title="Open this computer’s Workspace" onClose={onClose}>
       <div className="workspace-intro">
@@ -211,10 +216,26 @@ export function WorkspaceGate({
         <code>atlas web</code> to authorize access for eight hours. Remote
         phones cannot unlock these capabilities.
       </p>
+      {hasConversation && (
+        <label className="toggle-row">
+          <span>
+            Bring this conversation
+            <small>
+              Copy recent messages into the local operator’s Workspace. Personal
+              memories and attachments stay in Personal.
+            </small>
+          </span>
+          <input
+            type="checkbox"
+            checked={includeContext}
+            onChange={(e) => setIncludeContext(e.target.checked)}
+          />
+        </label>
+      )}
       {granted ? (
         <div className="success-note">
           <Check size={17} /> Workspace is authorized.
-          <button className="primary" onClick={onOpen}>
+          <button className="primary" onClick={() => onOpen(includeContext)}>
             Open Workspace <ArrowUpRight size={15} />
           </button>
         </div>

@@ -53,7 +53,9 @@ app.whenReady().then(async () => {
   const command = process.env.ATLAS_PYTHON || 'uv';
   const args = command === 'uv' ? ['run', 'python', 'server.py', '--port', '7777']
     : ['server.py', '--port', '7777'];
-  server = spawn(command, args, { cwd: path.resolve(__dirname, '..'), stdio: 'ignore' });
+  server = spawn(command, args, { cwd: path.resolve(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'] });
+  server.stdout.on('data', data => process.stdout.write(data));
+  server.stderr.on('data', data => process.stderr.write(data));
   try { await waitForAtlas(); await window.loadURL(ATLAS_URL + (process.env.ATLAS_SETTINGS_SCREENSHOT ? '?nointro' : '')); }
   catch (error) { console.error(error); app.quit(); }
   if (process.env.ATLAS_BROWSER_SMOKE === '1') {
