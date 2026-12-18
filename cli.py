@@ -38,6 +38,7 @@ USAGE = """atlas - local-first AI agent harness
   atlas agent ...            Atlas ID identities and keys
   atlas payment ...          invoices, settlements, x402
   atlas receipt ...          signed execution receipts
+  atlas doctor               check keys, manifests, chains and dependencies
   atlas user | memory ...    profiles and memory
   atlas today | scan         activity snapshot
   atlas sleep                consolidate notes
@@ -75,6 +76,7 @@ GROUPS: dict[str, str | None] = {
     "agent": "protocol_cli",
     "payment": "protocol_cli",
     "receipt": "protocol_cli",
+    "doctor": "protocol_cli",
 }
 
 

@@ -1,0 +1,90 @@
+{
+  "adapters": [],
+  "architecture": "qwen2",
+  "artifact_root": "838ae57679759a22c921078fdcb514cdf6d227d416b2062cf349db1afec6bbd5",
+  "base_model": {
+    "id": "Qwen/Qwen2.5-1.5B-Instruct",
+    "license": "apache-2.0",
+    "revision": "main"
+  },
+  "config_sha256": null,
+  "created_at": "2026-12-16T02:33:24Z",
+  "dataset_commitment": "sha256:c6e564ad5e7997eecab459e7a611d18cafff1f3cc2ec8bdc444c5932d92d4791",
+  "evaluation_commitment": "sha256:e4aa81f0a0924870389817c7c3a2bc2a8eaeb99af6eaf1e451641d87610e3134",
+  "extras": [
+    {
+      "path": "ATLAS-GENESIS-0.1.md",
+      "sha256": "f72b74420f9f68c55edb1f7a9fc086111ae17179f53b042a2c3d4a48c80d24b9",
+      "size": 3953
+    },
+    {
+      "path": "adapter_config.json",
+      "sha256": "ee0f1370598ec3336b89ec9b1e7b2df4f1067cb17c2412ea6b0213798d000518",
+      "size": 1060
+    },
+    {
+      "path": "dataset-commitment.json",
+      "sha256": "35c6544c91005f001f0fa51d2d14e3b2858e4825cbcb130f269e17a50ea4f795",
+      "size": 748
+    },
+    {
+      "path": "evaluation-commitment.json",
+      "sha256": "87800c35a39c9adc0ee1a9e74ae8820e581ea15355e52279b93bcdb4a744a8b3",
+      "size": 715
+    },
+    {
+      "path": "genesis-adapter.txt",
+      "sha256": "995c7110100bd335bbd3ba3f67f75a80def055e98c95d7dcfc4702aa6439b72b",
+      "size": 1025
+    },
+    {
+      "path": "genesis-baseline.txt",
+      "sha256": "a605078b421d242c17d1069a936d0115fbaead1628969228fbc2a4f1a3c46392",
+      "size": 844
+    },
+    {
+      "path": "tools-adapter.json",
+      "sha256": "221e485fe56f616acf1e27574e7860485cf77c4b4f883c0f6296f54e87cbad17",
+      "size": 5448
+    }
+  ],
+  "hash_algorithm": "sha256",
+  "license": "apache-2.0",
+  "locations": [],
+  "metadata": {
+    "adapter": {
+      "layers": 8,
+      "rank": 8,
+      "trainable_parameters": 2637824,
+      "type": "lora"
+    },
+    "honesty": "This release is a LoRA adapter on Qwen2.5-1.5B-Instruct-4bit, trained on 187 synthetic examples. It is not a from-scratch model and not a general agent.",
+    "training": {
+      "batch_size": 1,
+      "iterations": 400,
+      "learning_rate": "1e-5"
+    }
+  },
+  "model_id": "atlas-genesis",
+  "parameters": 1543000000,
+  "previous": null,
+  "protocol_version": "atlas-model/1",
+  "publisher": {
+    "alg": "ed25519",
+    "key_id": "atlas:key:JKmDLZn7qF8LfqoXbYfkw1",
+    "public_key": "mfAvZG/KuwupOyxbGROj9WzjI+tAVr7umrZo1XIuen0="
+  },
+  "quantization": "4bit",
+  "release": "0.1",
+  "release_id": "atl-0d84ac4d9ed126d2f8fb7e0d93ab404c",
+  "schema": "atlas.model-manifest/1",
+  "signature": "1vGr3i66DCzb3gfJjvwmBhBpI7gB+l/42yiusS6+QjRq4HUtAP7OjAd9mdtaVacqvmnfA9aifO2+qRpypO8yCA==",
+  "tokenizer_sha256": null,
+  "weights": [
+    {
+      "path": "adapters.safetensors",
+      "sha256": "1934d67a7ce95d2be931b216d47238867b7e220fcfe61ce262b7e36e246d604f",
+      "size": 10563230
+    }
+  ]
+}

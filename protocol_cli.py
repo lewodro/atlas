@@ -12,6 +12,7 @@ import glob
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from protocol import atlas_id
@@ -217,6 +218,52 @@ def cmd_payment_cancel(args) -> int:
     return 0
 
 
+def cmd_payment_approve(args) -> int:
+    from protocol.payments import policy as policymod
+    from protocol.payments.verify import canonical_network
+    keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
+    approval = policymod.make_approval(
+        keypair, amount=args.amount, asset=args.asset,
+        network=canonical_network(args.network), pay_to=args.pay_to,
+        expires_at=int(time.time()) + args.expires_in, note=args.note,
+    )
+    text = json.dumps(approval, indent=2, sort_keys=True) + "\n"
+    if args.out:
+        target = Path(args.out).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        print(json.dumps({"ok": True, "approval": str(target),
+                          "terms_sha256": approval["terms_sha256"],
+                          "approver": approval["approver"]}, indent=2))
+    else:
+        print(text, end="")
+    return 0
+
+
+def cmd_payment_policy_check(args) -> int:
+    from protocol.payments import policy as policymod
+    from protocol.payments.verify import canonical_network
+    path = Path(args.policy).expanduser() if args.policy else \
+        paths.protocol_dir() / "x402-policy.json"
+    if not path.is_file():
+        print(f"no policy file at {path}; write one or pass --policy", file=sys.stderr)
+        return 2
+    approval = None
+    if args.approval:
+        approval = json.loads(Path(args.approval).expanduser().read_text(encoding="utf-8"))
+    try:
+        decision = policymod.SpendingPolicy.load(path).check(
+            amount=args.amount, asset=args.asset,
+            network=canonical_network(args.network), pay_to=args.pay_to,
+            spent_today=args.spent_today, approval=approval,
+        )
+    except policymod.PolicyError as exc:
+        print(json.dumps({"ok": False, "reason": str(exc)}, indent=2))
+        return 2
+    print(json.dumps(decision, indent=2, sort_keys=True))
+    return 0 if decision["ok"] else 1
+
+
 # ------------------------------------------------------------------ agent
 
 def _load_key(args) -> keymod.Keypair:
@@ -417,6 +464,7 @@ def cmd_model_manifest(args) -> int:
     exclude = set(args.exclude or [])
     weights = _expand(directory, args.weights or list(DEFAULT_WEIGHT_PATTERNS), exclude)
     adapters = _expand(directory, args.adapters, exclude) if args.adapters else []
+    extras = _expand(directory, args.extra, exclude) if args.extra else []
     if not weights:
         print("no weight files found; pass --weights", file=sys.stderr)
         return 2
@@ -427,6 +475,7 @@ def cmd_model_manifest(args) -> int:
             release=args.release,
             weights=weights,
             adapters=adapters,
+            extras=extras,
             base_model={
                 "id": args.base_model,
                 "revision": args.base_revision,
@@ -467,6 +516,7 @@ def cmd_model_manifest(args) -> int:
         "commitment": manifestmod.commitment(document),
         "weights": len(document["weights"]),
         "adapters": len(document["adapters"]),
+        "extras": len(document.get("extras", [])),
     }, indent=2))
     return 0
 
@@ -520,11 +570,14 @@ def cmd_model_publish(args) -> int:
     document = manifestmod.load(Path(args.manifest).expanduser())
     keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
     adapter = get_adapter(args.chain)
+    options = {}
+    if args.chain == "ethereum":
+        options["registry"] = getattr(args, "registry", None)
     try:
         publication = adapter.publish(
             document, keypair, network=args.network, rpc_url=args.rpc_url,
             allow_mainnet=args.allow_mainnet, confirm=not args.no_confirm,
-            registry=getattr(args, "registry", None),
+            **options,
         )
     except Exception as exc:
         print(f"publish failed: {exc}", file=sys.stderr)
@@ -538,11 +591,13 @@ def cmd_model_publish(args) -> int:
 def cmd_model_check(args) -> int:
     adapter = get_adapter(args.chain)
     document = manifestmod.load(Path(args.manifest).expanduser()) if args.manifest else None
+    options = {}
+    if args.chain == "ethereum":
+        options["registry"] = getattr(args, "registry", None)
     try:
         result = adapter.verify_publication(
             args.tx, network=args.network, rpc_url=args.rpc_url,
-            allow_mainnet=args.allow_mainnet, document=document,
-            registry=getattr(args, "registry", None),
+            allow_mainnet=args.allow_mainnet, document=document, **options,
         )
     except Exception as exc:
         print(f"verification failed: {exc}", file=sys.stderr)
@@ -711,6 +766,120 @@ def cmd_model_store(args) -> int:
     return 2
 
 
+# ------------------------------------------------------------------ receipt
+
+def _hash_arg(value: str | None, file: str | None, name: str) -> str | None:
+    from protocol import receipts
+    if value and file:
+        raise SystemExit(f"pass --{name}-hash or --{name}-file, not both")
+    if value:
+        return value
+    if file:
+        return receipts.hash_file(Path(file).expanduser())
+    return None
+
+
+def _tool_call(spec: str) -> dict:
+    from protocol import receipts
+    parts = spec.split(":", 2)
+    if len(parts) < 1 or not parts[0]:
+        raise SystemExit("--tool needs NAME[:ARGUMENTS_FILE[:RESULT_FILE]]")
+    record = {"name": parts[0]}
+    if len(parts) > 1 and parts[1]:
+        record["arguments_hash"] = receipts.hash_file(Path(parts[1]).expanduser())
+    if len(parts) > 2 and parts[2]:
+        record["result_hash"] = receipts.hash_file(Path(parts[2]).expanduser())
+    return record
+
+
+def cmd_receipt_create(args) -> int:
+    from protocol import receipts
+    document = manifestmod.load(Path(args.manifest).expanduser())
+    keypair = keymod.Keypair.load(args.key, Path(args.key_dir) if args.key_dir else None)
+    try:
+        receipt = receipts.build(
+            model=document, keypair=keypair,
+            input_hash=_hash_arg(args.input_hash, args.input_file, "input"),
+            output_hash=_hash_arg(args.output_hash, args.output_file, "output"),
+            tool_calls=[_tool_call(spec) for spec in args.tool or []],
+            status=args.status, error=args.error,
+            started_at=args.started_at, finished_at=args.finished_at,
+            agent_id=args.agent_id,
+        )
+        signed = receipts.sign(receipt, keypair)
+    except receipts.ReceiptError as exc:
+        print(f"receipt: {exc}", file=sys.stderr)
+        return 2
+    text = receipts.to_json(signed)
+    if args.out:
+        target = Path(args.out).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        print(json.dumps({"ok": True, "receipt": str(target),
+                          "receipt_id": signed["receipt_id"],
+                          "input_sha256": signed["execution"]["input_sha256"],
+                          "output_sha256": signed["execution"]["output_sha256"]},
+                         indent=2))
+    else:
+        print(text, end="")
+    return 0
+
+
+def cmd_receipt_verify(args) -> int:
+    from protocol import receipts
+    try:
+        receipt = receipts.load(Path(args.receipt).expanduser())
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"ok": False, "reason": str(exc)}, indent=2))
+        return 1
+    document = manifestmod.load(Path(args.manifest).expanduser()) if args.manifest else None
+    result = receipts.verify_receipt(receipt, document)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["ok"] else 1
+
+
+def cmd_receipt_show(args) -> int:
+    from protocol import receipts
+    try:
+        receipt = receipts.load(Path(args.receipt).expanduser())
+    except (OSError, ValueError) as exc:
+        print(f"receipt: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(receipt, indent=2, sort_keys=True))
+    return 0
+
+
+# ------------------------------------------------------------------ doctor
+
+def cmd_doctor(args) -> int:
+    from protocol import studio
+    result = studio.doctor(chain=args.chain, network=args.network,
+                           rpc_url=args.rpc_url)
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        print(f"protocol dir: {result['protocol_dir']}")
+        for check in result["checks"]:
+            print(f"  {check['status']:<4}  {check['name']:<22} {check['detail']}")
+        print("ok" if result["ok"] else "problems found")
+    return 0 if result["ok"] else 1
+
+
+def cmd_receipt_list(args) -> int:
+    from protocol import studio
+    rows = studio.receipts()
+    if args.json:
+        print(json.dumps(rows, indent=2, sort_keys=True))
+        return 0
+    if not rows:
+        print("no saved receipts")
+        return 0
+    for row in rows:
+        print(f"{row.get('receipt_id') or row['file']}  {row.get('status', '?'):<7} "
+              f"{row.get('model_commitment', '')[:16]}  {row.get('created_at', '')}")
+    return 0
+
+
 # ------------------------------------------------------------------ parser
 
 def build_parser() -> argparse.ArgumentParser:
@@ -736,6 +905,8 @@ def build_parser() -> argparse.ArgumentParser:
     make.add_argument("--release", required=True)
     make.add_argument("--weights", nargs="*")
     make.add_argument("--adapters", nargs="*")
+    make.add_argument("--extra", action="append",
+                      help="additional distributed files (globs); repeatable")
     make.add_argument("--exclude", nargs="*")
     make.add_argument("--base-model", required=True)
     make.add_argument("--base-revision", default="main")
@@ -983,6 +1154,75 @@ def build_parser() -> argparse.ArgumentParser:
     cancel.add_argument("invoice_id")
     cancel.add_argument("--reason", default="cancelled by operator")
     cancel.set_defaults(func=cmd_payment_cancel)
+
+    receipt = groups.add_parser("receipt", help="signed execution receipts")
+    receipt_actions = receipt.add_subparsers(dest="action", required=True)
+
+    make_receipt = receipt_actions.add_parser(
+        "create", help="sign a hash-only receipt for one execution")
+    make_receipt.add_argument("--manifest", required=True)
+    make_receipt.add_argument("--input-file")
+    make_receipt.add_argument("--input-hash")
+    make_receipt.add_argument("--output-file")
+    make_receipt.add_argument("--output-hash")
+    make_receipt.add_argument("--tool", action="append",
+                              help="NAME[:ARGUMENTS_FILE[:RESULT_FILE]]; repeatable")
+    make_receipt.add_argument("--status", default="ok",
+                              choices=("ok", "error", "partial"))
+    make_receipt.add_argument("--error")
+    make_receipt.add_argument("--started-at")
+    make_receipt.add_argument("--finished-at")
+    make_receipt.add_argument("--agent-id")
+    make_receipt.add_argument("--key", default="publisher")
+    make_receipt.add_argument("--key-dir")
+    make_receipt.add_argument("--out")
+    make_receipt.set_defaults(func=cmd_receipt_create)
+
+    check_receipt = receipt_actions.add_parser(
+        "verify", help="check the signature and optional model binding")
+    check_receipt.add_argument("receipt")
+    check_receipt.add_argument("--manifest")
+    check_receipt.set_defaults(func=cmd_receipt_verify)
+
+    show_receipt = receipt_actions.add_parser("show", help="print a receipt")
+    show_receipt.add_argument("receipt")
+    show_receipt.set_defaults(func=cmd_receipt_show)
+
+    list_receipts = receipt_actions.add_parser("list", help="saved receipts")
+    list_receipts.add_argument("--json", action="store_true")
+    list_receipts.set_defaults(func=cmd_receipt_list)
+
+    doctor = groups.add_parser("doctor", help="check the local protocol environment")
+    doctor.add_argument("--chain", choices=("solana", "ethereum", "bitcoin"))
+    doctor.add_argument("--network")
+    doctor.add_argument("--rpc-url")
+    doctor.add_argument("--json", action="store_true")
+    doctor.set_defaults(func=cmd_doctor)
+
+
+    approve = pay_actions.add_parser(
+        "approve", help="sign an x402 approval for exact payment terms")
+    approve.add_argument("--amount", type=int, required=True)
+    approve.add_argument("--asset", required=True)
+    approve.add_argument("--network", required=True)
+    approve.add_argument("--pay-to", required=True)
+    approve.add_argument("--expires-in", type=int, default=900)
+    approve.add_argument("--note")
+    approve.add_argument("--key", default="approver")
+    approve.add_argument("--key-dir")
+    approve.add_argument("--out")
+    approve.set_defaults(func=cmd_payment_approve)
+
+    policy_check = pay_actions.add_parser(
+        "policy-check", help="evaluate a payment against an x402 policy")
+    policy_check.add_argument("--amount", type=int, required=True)
+    policy_check.add_argument("--asset", required=True)
+    policy_check.add_argument("--network", required=True)
+    policy_check.add_argument("--pay-to", required=True)
+    policy_check.add_argument("--spent-today", type=int, default=0)
+    policy_check.add_argument("--approval")
+    policy_check.add_argument("--policy")
+    policy_check.set_defaults(func=cmd_payment_policy_check)
 
     return parser
 

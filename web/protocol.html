@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas Studio · Protocol</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #8a8a8a; --ok: #2e7d32; --warn: #a15c00; --fail: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--muted); }
+  main { padding: 20px 24px; max-width: 1100px; display: grid; gap: 22px; }
+  section { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  section h2 { font-size: 14px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+  .count { color: var(--muted); font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .fail { color: var(--fail); }
+  .muted { color: var(--muted); }
+  .empty { color: var(--muted); font-style: italic; padding: 6px 0; }
+  button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+  #status { color: var(--muted); }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Atlas Studio</h1>
+  <span class="sub">Protocol workspace</span>
+  <span class="pill" id="source">loading…</span>
+</header>
+<main>
+  <section>
+    <h2>Environment <button id="refresh">Refresh</button></h2>
+    <div id="doctor"></div>
+  </section>
+  <section>
+    <h2>Keys <span class="count" id="keys-count"></span></h2>
+    <div id="keys"></div>
+  </section>
+  <section>
+    <h2>Model manifests <span class="count" id="manifests-count"></span></h2>
+    <div id="manifests"></div>
+  </section>
+  <section>
+    <h2>Chain publications <span class="count" id="publications-count"></span></h2>
+    <div id="publications"></div>
+  </section>
+  <section>
+    <h2>Invoices <span class="count" id="invoices-count"></span></h2>
+    <div id="invoices"></div>
+  </section>
+  <section>
+    <h2>Execution receipts <span class="count" id="receipts-count"></span></h2>
+    <div id="receipts"></div>
+  </section>
+  <p class="muted" id="status"></p>
+</main>
+<script>
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => (
+  {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const short = (value, n = 14) => value ? String(value).slice(0, n) + "…" : "—";
+const empty = (text) => `<div class="empty">${esc(text)}</div>`;
+
+function table(rows, columns, render) {
+  if (!rows.length) return empty("None yet.");
+  return `<table><thead><tr>${columns.map((c) => `<th>${esc(c.label)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map((row) => `<tr>${columns.map((c) => `<td>${render(row, c.key)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+function render(data) {
+  document.getElementById("source").textContent =
+    data.fixtures ? "FIXTURE DATA" : "live data · no fixtures";
+  document.getElementById("source").className = "pill " + (data.fixtures ? "warn" : "ok");
+
+  const doctor = data.doctor || { checks: [] };
+  document.getElementById("doctor").innerHTML = table(doctor.checks || [],
+    [{label: "Check", key: "name"}, {label: "Status", key: "status"}, {label: "Detail", key: "detail"}],
+    (row, key) => key === "status"
+      ? `<span class="${esc(row.status)}">${esc(row.status)}</span>`
+      : key === "name" ? esc(row.name) : `<span class="mono">${esc(row.detail)}</span>`);
+
+  document.getElementById("keys-count").textContent = `${data.keys.length}`;
+  document.getElementById("keys").innerHTML = table(data.keys,
+    [{label: "Name", key: "name"}, {label: "Address", key: "address"}, {label: "Mode", key: "mode"}, {label: "State", key: "ok"}],
+    (row, key) => key === "address" ? `<span class="mono">${esc(row.address || "—")}</span>`
+      : key === "ok" ? (row.ok ? '<span class="ok">usable</span>' : `<span class="fail">${esc(row.problem)}</span>`)
+      : esc(row[key]));
+
+  document.getElementById("manifests-count").textContent = `${data.manifests.length}`;
+  document.getElementById("manifests").innerHTML = table(data.manifests,
+    [{label: "Release", key: "release_id"}, {label: "Model", key: "model_id"}, {label: "Base", key: "base_model"},
+     {label: "Artifacts", key: "artifact_root"}, {label: "Signed", key: "signature_valid"}],
+    (row, key) => key === "release_id" ? `<span class="mono">${esc(row.release_id || row.error)}</span>`
+      : key === "artifact_root" ? `<span class="mono">${short(row.artifact_root)}</span> <span class="muted">(${row.weights}w/${row.adapters}a/${row.extras}e)</span>`
+      : key === "signature_valid" ? (row.signed ? (row.signature_valid ? '<span class="ok">valid</span>' : '<span class="fail">invalid</span>') : '<span class="warn">unsigned</span>')
+      : esc(row[key] || "—"));
+
+  document.getElementById("publications-count").textContent = `${data.publications.length}`;
+  document.getElementById("publications").innerHTML = table(data.publications,
+    [{label: "Chain", key: "chain"}, {label: "Network", key: "network"}, {label: "Release", key: "release_id"},
+     {label: "Transaction", key: "tx"}, {label: "Status", key: "status"}],
+    (row, key) => key === "tx" ? `<span class="mono">${esc(row.tx)}</span>` : key === "release_id" ? `<span class="mono">${short(row.release_id, 20)}</span>` : esc(row[key] || "—"));
+
+  document.getElementById("invoices-count").textContent = `${data.invoices.length}`;
+  document.getElementById("invoices").innerHTML = table(data.invoices,
+    [{label: "Invoice", key: "invoice_id"}, {label: "Service", key: "service"}, {label: "Amount", key: "amount"},
+     {label: "Asset", key: "asset"}, {label: "Network", key: "network"}, {label: "Status", key: "status"}],
+    (row, key) => key === "invoice_id" ? `<span class="mono">${esc(row.invoice_id)}</span>`
+      : key === "amount" ? `${row.paid_amount}/${row.amount}` : esc(row[key] || "—"));
+
+  document.getElementById("receipts-count").textContent = `${data.receipts.length}`;
+  document.getElementById("receipts").innerHTML = table(data.receipts,
+    [{label: "Receipt", key: "receipt_id"}, {label: "Status", key: "status"}, {label: "Model", key: "model_commitment"},
+     {label: "Input", key: "input_sha256"}, {label: "Output", key: "output_sha256"}, {label: "Created", key: "created_at"}],
+    (row, key) => ["model_commitment", "input_sha256", "output_sha256", "receipt_id"].includes(key)
+      ? `<span class="mono">${esc(short(row[key]))}</span>` : esc(row[key] || "—"));
+}
+
+async function load() {
+  const status = document.getElementById("status");
+  status.textContent = "reading local protocol state…";
+  try {
+    const response = await fetch("/api/protocol/overview");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    render(data);
+    status.textContent = `Protocol state: ${data.protocol_dir} · ${data.source}`;
+  } catch (error) {
+    status.textContent = `Could not load protocol state: ${error.message}. Nothing is shown rather than sample data.`;
+    document.getElementById("source").textContent = "unavailable";
+    document.getElementById("source").className = "pill fail";
+  }
+}
+document.getElementById("refresh").addEventListener("click", load);
+load();
+</script>
+</body>
+</html>

@@ -274,12 +274,14 @@ class EthereumAdapter:
         tx = sent.get("transactionHash") or sent.get("transaction_hash")
         status = "submitted"
         block = None
+        signer = None
         if tx and confirm:
             for _ in range(30):
                 receipt = rpc(rpc_url, "eth_getTransactionReceipt", [tx])
                 if receipt:
                     status = "confirmed" if receipt.get("status") == "0x1" else "failed"
                     block = int(receipt.get("blockNumber", "0x0"), 16)
+                    signer = receipt.get("from")
                     break
                 time.sleep(1.0)
         return Publication(
@@ -288,12 +290,14 @@ class EthereumAdapter:
             model_commitment=model_commitment(document),
             manifest_hash=commitment(document),
             artifact_root=document["artifact_root"],
-            publisher=address, tx=tx or "", status=status, slot=block,
+            publisher=signer or address, tx=tx or "", status=status,
+            slot=None,
             created_at=datetime.now(timezone.utc).replace(microsecond=0)
                                .isoformat().replace("+00:00", "Z"),
             explorer=None,
             memo={"release_key": release, "registry": address,
                   "signature_hash": signature_hash(document)},
+            extra={"registry": address, "block": block},
         )
 
     def verify_publication(self, tx: str, *, network: str = "local",
