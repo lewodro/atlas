@@ -43,11 +43,16 @@ export function Modal({
   useEffect(() => {
     const d = ref.current;
     d?.showModal();
+    const field = d?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      "input:not([type=checkbox]),textarea",
+    );
+    field?.focus();
     return () => d?.close();
   }, []);
   return (
     <dialog
       ref={ref}
+      aria-label={title}
       className={`modal ${wide ? "wide" : ""}`}
       onCancel={(e) => {
         e.preventDefault();

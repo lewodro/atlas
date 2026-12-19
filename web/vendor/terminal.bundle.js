@@ -1,3 +1,4 @@
+"use strict";
 (() => {
   // node_modules/@xterm/xterm/lib/xterm.mjs
   var zs = Object.defineProperty;

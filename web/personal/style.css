@@ -6,8 +6,8 @@
   --side: #eeece5;
   --ink: #263b39;
   --text: #29322f;
-  --muted: #70766d;
-  --faint: #979b92;
+  --muted: #646b62;
+  --faint: #646b62;
   --line: #dcdfd5;
   --accent: #a85c3c;
   --accent-soft: #efe0d5;
@@ -33,7 +33,7 @@
   --ink: #e1e6da;
   --text: #dce2d6;
   --muted: #9aa99e;
-  --faint: #76887c;
+  --faint: #879b8c;
   --line: #33423c;
   --accent: #d49a73;
   --accent-soft: #3d332b;
@@ -2424,4 +2424,22 @@ blockquote {
   background: var(--side);
   padding: 15px;
   border-radius: 5px;
+}
+
+.command-search {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+  margin-bottom: 15px;
+}
+.command-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.command-items > button {
+  justify-content: space-between;
+  text-align: left;
+  border: 0;
+  min-height: 42px;
+  font-size: 12px;
 }

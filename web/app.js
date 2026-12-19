@@ -732,9 +732,7 @@ async function removeSession(s) {
   await refreshStats();
   if (s.id === state.current) {
     state.current = null;
-    const handoff = new URLSearchParams(location.search).get("handoff");
-  if (handoff && state.sessions.some(s => s.id === handoff)) await openSession(handoff);
-  else if (state.sessions.length) await openSession(state.sessions[0].id);
+    if (state.sessions.length) await openSession(state.sessions[0].id);
     else await newChat();
   }
 }
@@ -2066,9 +2064,7 @@ function deleteSelected() {
     setSelecting(false);
     if (failed.length) alert(`${failed.length} ${noun} could not be deleted.`);
     if (!state.current) {
-      const handoff = new URLSearchParams(location.search).get("handoff");
-  if (handoff && state.sessions.some(s => s.id === handoff)) await openSession(handoff);
-  else if (state.sessions.length) await openSession(state.sessions[0].id);
+      if (state.sessions.length) await openSession(state.sessions[0].id);
       else await newChat();
     }
   }).catch((err) => alert(err.message));

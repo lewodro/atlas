@@ -1,5 +1,10 @@
 import { build } from "esbuild";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, readdir, unlink } from "node:fs/promises";
+await mkdir("web/assets", { recursive: true });
+for (const file of await readdir("web/assets")) {
+  if (/^(chunk|memory|markdown)-[A-Z0-9]+\.js$/.test(file))
+    await unlink("web/assets/" + file);
+}
 const result = await build({
   entryPoints: { personal: "web/personal/main.tsx" },
   bundle: true,

@@ -281,6 +281,7 @@ export default function MemoryEnvironment({
       {editing && (
         <MemoryEditor
           memory={editing === "new" ? undefined : editing}
+          onSource={openConversation}
           onClose={() => setEditing(null)}
           onSave={async (data) => {
             const ok = await mutate(
@@ -329,8 +330,10 @@ function MemoryEditor({
   onClose,
   onSave,
   busy,
+  onSource,
 }: {
   memory?: Memory;
+  onSource: (id: string) => void;
   onClose: () => void;
   onSave: (value: unknown) => Promise<void>;
   busy: boolean;
@@ -356,6 +359,7 @@ function MemoryEditor({
         <label>
           Memory
           <textarea
+            aria-label="Memory"
             rows={5}
             value={content}
             onChange={(e) => setContent(e.target.value)}
@@ -397,6 +401,15 @@ function MemoryEditor({
             · {memory.confirmed ? "Confirmed by you" : "Unconfirmed"} · Created{" "}
             {new Date(memory.created * 1000).toLocaleDateString()}
           </p>
+        )}
+        {memory?.source.startsWith("conversation:") && (
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => onSource(memory.source.split(":")[1])}
+          >
+            Open source conversation <ArrowRight size={14} />
+          </button>
         )}
         <div className="modal-actions">
           <button type="button" onClick={onClose}>

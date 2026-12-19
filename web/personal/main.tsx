@@ -101,7 +101,13 @@ function App() {
     [draft, setDraft] = useState(""),
     [temporary, setTemporary] = useState(false),
     [useMemory, setUseMemory] = useState(true),
+    [webSearch, setWebSearch] = useState(false),
     [menu, setMenu] = useState(false),
+    [compact, setCompact] = useState(
+      () => matchMedia("(max-width:800px)").matches,
+    ),
+    [commands, setCommands] = useState(false),
+    [commandQuery, setCommandQuery] = useState(""),
     [historyOpen, setHistoryOpen] = useState(true),
     [search, setSearch] = useState(""),
     [searchResults, setSearchResults] = useState<Conversation[] | null>(null),
@@ -137,7 +143,8 @@ function App() {
     textarea = useRef<HTMLTextAreaElement>(null),
     fileInput = useRef<HTMLInputElement>(null),
     recognition = useRef<Recognition | null>(null),
-    toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null),
+    cancellation = useRef<Promise<unknown>>(Promise.resolve());
   const notify = useCallback((text: string) => {
     setToast(text);
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -262,6 +269,25 @@ function App() {
     return () => media.removeEventListener("change", apply);
   }, [theme]);
   useEffect(() => {
+    const media = matchMedia("(max-width:800px)");
+    const update = () => setCompact(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    const keyboard = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommands((v) => !v);
+      }
+      if (event.key === "Escape" && menu) {
+        setMenu(false);
+      }
+    };
+    document.addEventListener("keydown", keyboard);
+    return () => document.removeEventListener("keydown", keyboard);
+  }, [menu]);
+  useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
@@ -341,7 +367,10 @@ function App() {
     cancelAnimationFrame(frame.current);
     if (rid) {
       requestId.current = "";
-      await api("cancel", "POST", { request_id: rid }).catch(() => {});
+      cancellation.current = api("cancel", "POST", { request_id: rid }).catch(
+        () => {},
+      );
+      await cancellation.current;
     }
   }
   function navigate(env: Environment) {
@@ -387,6 +416,7 @@ function App() {
     override?: { text: string; id: string; history: Message[] },
   ) {
     event?.preventDefault();
+    await cancellation.current;
     const text = (override?.text || draft).trim();
     if (!text || busy || !me) return;
     let id = override?.id || cid;
@@ -451,6 +481,7 @@ function App() {
           request_id: rid,
           model,
           use_memory: useMemory,
+          web_search: webSearch,
           attachments: sentAttachments.map((a) => a.id),
         },
         abort.signal,
@@ -680,7 +711,11 @@ function App() {
       <a className="skip-link" href="#main-content">
         Skip to conversation
       </a>
-      <nav className="environment-rail" aria-label="Atlas environments">
+      <nav
+        className="environment-rail"
+        aria-label="Atlas environments"
+        inert={compact && !menu}
+      >
         <button
           className="brand-mark"
           onClick={() => navigate("personal")}
@@ -734,7 +769,11 @@ function App() {
         aria-label="Close navigation"
         onClick={() => setMenu(false)}
       />
-      <aside className="history-panel" aria-label="Conversations">
+      <aside
+        className="history-panel"
+        aria-label="Conversations"
+        inert={compact && !menu}
+      >
         <div className="history-brand">
           <strong>
             ATLAS<span>PERSONAL INTELLIGENCE</span>
@@ -818,7 +857,12 @@ function App() {
           </div>
         </div>
       </aside>
-      <main id="main-content" className="main-content" tabIndex={-1}>
+      <main
+        id="main-content"
+        className="main-content"
+        tabIndex={-1}
+        inert={compact && menu}
+      >
         <header className="personal-topbar">
           <div className="topbar-location">
             <button
@@ -848,6 +892,14 @@ function App() {
             </span>
           </div>
           <div className="topbar-actions">
+            <button
+              className="icon-button"
+              aria-label="Open command menu"
+              title="Go somewhere (⌘K / Ctrl+K)"
+              onClick={() => setCommands(true)}
+            >
+              <Search size={17} />
+            </button>
             <button
               className={`temporary-toggle ${temporary ? "selected" : ""}`}
               aria-pressed={temporary}
@@ -1217,6 +1269,21 @@ function App() {
                       Use relevant saved memories
                     </label>
                     <label>
+                      <input
+                        type="checkbox"
+                        checked={webSearch}
+                        onChange={(e) => setWebSearch(e.target.checked)}
+                      />
+                      Search the public web
+                    </label>
+                    {webSearch && (
+                      <p>
+                        Your current question is sent to the search provider.
+                        Only returned snippets are used; Atlas does not read
+                        entire pages in Personal.
+                      </p>
+                    )}
+                    <label>
                       Intelligence
                       <select
                         aria-label="Intelligence"
@@ -1283,6 +1350,53 @@ function App() {
           </button>
         </div>
       )}
+      {commands && (
+        <Modal title="Go somewhere" onClose={() => setCommands(false)}>
+          <label className="search command-search">
+            <Search size={17} />
+            <input
+              aria-label="Find a place or conversation"
+              value={commandQuery}
+              onChange={(e) => setCommandQuery(e.target.value)}
+              placeholder="Find a place or conversation…"
+              autoFocus
+            />
+          </label>
+          <div className="command-items">
+            {[
+              {
+                name: "New conversation",
+                action: () => void newConversation(),
+              },
+              { name: "Memory library", action: () => navigate("memory") },
+              { name: "Atlas Map", action: () => navigate("map") },
+              { name: "Workspace", action: () => setWorkspace(true) },
+              { name: "Settings", action: () => setSettings(true) },
+              ...conversations.map((c) => ({
+                name: c.title,
+                action: () => void openConversation(c.id),
+              })),
+            ]
+              .filter((item) =>
+                item.name.toLowerCase().includes(commandQuery.toLowerCase()),
+              )
+              .slice(0, 15)
+              .map((item, index) => (
+                <button
+                  key={index}
+                  onClick={() => {
+                    setCommands(false);
+                    setCommandQuery("");
+                    item.action();
+                  }}
+                >
+                  {item.name}
+                  <ArrowRight size={14} />
+                </button>
+              ))}
+          </div>
+        </Modal>
+      )}
       {settings && (
         <Settings
           account={me.account}
@@ -1324,13 +1438,26 @@ function App() {
                 <span className="eyebrow">
                   {item.kind === "document"
                     ? "ATTACHED DOCUMENT"
-                    : "SAVED MEMORY"}
+                    : item.kind === "web"
+                      ? "PUBLIC WEB RESULT"
+                      : "SAVED MEMORY"}
                 </span>
                 <p>{item.content}</p>
                 <small>
+                  {item.kind === "web" && item.source.startsWith("https://") ? (
+                    <a
+                      href={item.source}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {item.source}
+                    </a>
+                  ) : null}
                   {item.source.startsWith("conversation:")
                     ? "Saved from a conversation"
-                    : item.source}
+                    : item.kind === "web" && item.source.startsWith("https://")
+                      ? ""
+                      : item.source}
                   {item.project ? " · " + item.project : ""}
                 </small>
               </article>
