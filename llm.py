@@ -162,3 +162,54 @@ def stream_chat(
             _no_tools.add(name)
             return stream_chat(messages, None, tier=tier, model=name, **options)
         raise
+
+
+def stream_cancellable(messages: list[dict], *, model: str, cancelled, emit,
+                       max_tokens: int = 2048) -> None:
+    """Personal streaming with transport cancellation, including connection setup.
+
+    A request-scoped async client avoids closing a synchronous socket from a
+    second thread (which does not reliably interrupt a blocked read). Only the
+    configured server endpoint is used; no tool schemas or content logs.
+    """
+    import asyncio
+    from openai import AsyncOpenAI
+
+    current = models.load()
+    egress.guard(current['base_url'])
+
+    async def run():
+        async with AsyncOpenAI(base_url=current['base_url'],
+                               api_key=current['api_key'] or 'local',
+                               timeout=30, max_retries=0) as client:
+            async def consume():
+                response = await client.chat.completions.create(
+                    model=model, messages=messages, tools=None, stream=True,
+                    max_tokens=max_tokens, temperature=0.4,
+                )
+                async with response:
+                    async for chunk in response:
+                        if cancelled.is_set():
+                            return
+                        if chunk.choices and chunk.choices[0].delta.content:
+                            emit(chunk.choices[0].delta.content)
+
+            async def watch():
+                while not cancelled.is_set():
+                    await asyncio.sleep(.02)
+
+            task = asyncio.create_task(consume())
+            watcher = asyncio.create_task(watch())
+            try:
+                done, _ = await asyncio.wait((task,watcher),return_when=asyncio.FIRST_COMPLETED)
+                if watcher in done:
+                    task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+            finally:
+                watcher.cancel()
+                await asyncio.gather(watcher,return_exceptions=True)
+
+    asyncio.run(run())

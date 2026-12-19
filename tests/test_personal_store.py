@@ -96,6 +96,17 @@ class PersonalStore(unittest.TestCase):
         for t in threads: t.join()
         self.assertEqual(len(successes),2)
 
+    def test_memory_deduplication_is_atomic(self):
+        results=[]
+        def save():
+            results.append(s.save_memory(self.a,'I learn best from worked examples')[1])
+        threads=[threading.Thread(target=save) for _ in range(8)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join()
+        self.assertEqual(len(s.memories(self.a)),1)
+        self.assertEqual(results.count('saved'),1)
+        self.assertEqual(results.count('known'),7)
+
     def test_account_deletion_cascades_and_preserves_other_user(self):
         s.save_memory(self.a,'Private fact')
         s.save_memory(self.b,'Separate fact')

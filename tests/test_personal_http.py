@@ -14,13 +14,6 @@ import personal_store as store
 import server
 
 
-class Stream:
-    def __init__(self): self.closed = False
-    def __iter__(self):
-        yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content='A grounded answer.'))])
-    def close(self): self.closed = True
-
-
 class PersonalHTTP(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -84,25 +77,25 @@ class PersonalHTTP(unittest.TestCase):
     def test_stream_context_matches_actual_request_and_survives_model_switch(self):
         self.request('/api/personal/memories','POST',{'content':'I study topology'},self.a)
         _,created,_=self.request('/api/personal/conversations','POST',{},self.a); cid=created['id']
-        upstream=Stream()
-        with patch.object(api.llm,'stream_chat',return_value=upstream) as infer:
+        def upstream(messages,**options):
+            options['emit']('A grounded answer.')
+        with patch.object(api.llm,'stream_cancellable',side_effect=upstream) as infer:
             status,raw,_=self.request('/api/personal/chat','POST',{'conversation_id':cid,'message':'Help with topology','request_id':'one','model':'other-model'},self.a)
         self.assertEqual(status,200); self.assertIn('event: context',raw); self.assertIn('A grounded answer.',raw)
         self.assertEqual(infer.call_args.kwargs['model'],'other-model')
-        self.assertFalse(infer.call_args.kwargs['log_egress']); self.assertIsNone(infer.call_args.args[1])
+        self.assertNotIn('tools',infer.call_args.kwargs)
         self.assertIn('I study topology',json.dumps(infer.call_args.args[0]))
-        self.assertTrue(upstream.closed)
         messages=self.request('/api/personal/conversations/'+cid,cookie=self.a)[1]['messages']
         self.assertEqual(messages[-1]['context'][0]['content'],'I study topology')
         self.assertEqual(len(messages),2)
 
     def test_temporary_and_upstream_failure_do_not_leak_credentials(self):
-        with patch.object(api.llm,'stream_chat',return_value=Stream()) as infer:
+        with patch.object(api.llm,'stream_cancellable',side_effect=lambda messages,**options:options['emit']('Temporary answer')) as infer:
             status,_,_=self.request('/api/personal/chat','POST',{'temporary':True,'message':'Temporary thought','history':[]},self.a)
         self.assertEqual(status,200)
         self.assertEqual(self.request('/api/personal/conversations',cookie=self.a)[1]['conversations'],[])
         self.assertNotIn('secret-not-for-client',json.dumps(infer.call_args.args[0]))
-        with patch.object(api.llm,'stream_chat',side_effect=RuntimeError('sk-private-secret')):
+        with patch.object(api.llm,'stream_cancellable',side_effect=RuntimeError('sk-private-secret')):
             _,result,_=self.request('/api/personal/chat','POST',{'temporary':True,'message':'Hello'},self.a)
         self.assertNotIn('sk-private-secret',result); self.assertIn('event: error',result)
 
@@ -114,6 +107,18 @@ class PersonalHTTP(unittest.TestCase):
         self.assertEqual(status,404)
         self.assertEqual(self.request('/api/personal/attachment','POST',{'name':'x','mime':'text/html','content':'<script>x</script>'},self.a)[0],400)
         self.assertEqual(self.request('/api/personal/attachment','POST',{'name':'x','mime':'text/plain','content':'password=secret'},self.a)[0],400)
+
+    def test_read_only_web_context_is_opt_in_untrusted_and_not_globally_cached(self):
+        with patch('webtools.search',return_value=[{
+            'url':'https://example.org/reference','title':'Reference','snippet':'A real returned snippet'}]) as search, \
+             patch.object(api.llm,'stream_cancellable',side_effect=lambda messages,**options:options['emit']('Answer')) as infer:
+            status,raw,_=self.request('/api/personal/chat','POST',{'temporary':True,'message':'Find a reference','web_search':True},self.a)
+            self.assertEqual(status,200)
+            self.assertIn('https://example.org/reference',raw)
+            self.assertFalse(search.call_args.kwargs['cache'])
+            messages=infer.call_args.args[0]
+            self.assertNotIn('A real returned snippet',messages[0]['content'])
+            self.assertIn('A real returned snippet',messages[1]['content'])
 
     def test_workspace_grant_is_local_owned_and_handoff_is_explicit(self):
         _,created,_=self.request('/api/personal/conversations','POST',{},self.a)

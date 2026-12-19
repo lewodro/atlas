@@ -173,22 +173,25 @@ def save_memory(owner, content, kind='semantic', source='Explicitly saved', proj
     if not isinstance(confirmed, bool):
         raise ValueError('Confirmation must be true or false.')
     wanted, conflict = words(content), None
-    for m in memories(owner):
-        same = content.casefold() == m['content'].casefold()
-        overlap = len(wanted & words(m['content'])) / max(1, len(wanted | words(m['content'])))
-        if same:
-            return m, 'known'
-        # Similar facts may contradict. Never silently replace a user's record.
-        if overlap >= .55 and m['kind'] == kind:
-            conflict = m['id']
+    canonical = lambda value: ' '.join(value.casefold().split()).rstrip('.')
     mid, now = uuid.uuid4().hex, time.time()
     with connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        existing = c.execute('SELECT * FROM personal_memories WHERE owner=?',(owner,)).fetchall()
+        for row in existing:
+            m = dict(row)
+            if canonical(content) == canonical(m['content']):
+                return m, 'known'
+            overlap = len(wanted & words(m['content'])) / max(1,len(wanted | words(m['content'])))
+            if overlap >= .55 and m['kind'] == kind:
+                conflict = m['id']
         c.execute('''INSERT INTO personal_memories
           (id,owner,kind,content,source,project,active,confirmed,confidence,conflict,created,updated)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-          (mid, owner, kind, content, str(source)[:200], project, confirmed and not bool(conflict), confirmed,
-           1.0 if confirmed else .5, conflict, now, now))
-    return next(m for m in memories(owner) if m['id'] == mid), 'review' if conflict else 'saved'
+          (mid,owner,kind,content,str(source)[:200],project,confirmed and not bool(conflict),confirmed,
+           1.0 if confirmed else .5,conflict,now,now))
+        result = dict(c.execute('SELECT * FROM personal_memories WHERE id=? AND owner=?',(mid,owner)).fetchone())
+    return result, 'review' if conflict else 'saved'
 
 
 def update_memory(owner, mid, data):
@@ -235,7 +238,7 @@ def retrieve(owner, query, budget=4800, semantic_scores=None):
         if not m['active'] or not m['confirmed'] or m['conflict']:
             continue
         overlap = len(wanted & words(m['content'] + ' ' + m['project']))
-        semantic = (semantic_scores or {}).get(m['id'], 0)
+        semantic = max(-1,min(1,float((semantic_scores or {}).get(m['id'], 0))))
         if not overlap and semantic < .55 and m['kind'] != 'behavioral':
             continue
         m['relevance'] = semantic * 3 + overlap * 2 + m['confidence'] + (1 if m['kind'] == 'behavioral' else 0)

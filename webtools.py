@@ -218,19 +218,20 @@ def _brave(query: str, limit: int, key: str) -> list[dict]:
     ]
 
 
-def search(query: str, limit: int = 5) -> list[dict]:
+def search(query: str, limit: int = 5, *, cache: bool = True) -> list[dict]:
     query = " ".join(str(query or "").split())
     if not query:
         raise netguard.NetError("empty search query")
     limit = max(1, min(int(limit), MAX_RESULTS))
-    cached = _cached(query, limit)
+    cached = _cached(query, limit) if cache else None
     if cached is not None:
         return cached
 
     key = os.getenv("ATLAS_BRAVE_KEY", "").strip()
     rows = _brave(query, limit, key) if key else _duckduckgo(query, limit)
     safe = _safe_results(rows, limit)
-    _remember(query, safe)
+    if cache:
+        _remember(query, safe)
     return safe
 
 
